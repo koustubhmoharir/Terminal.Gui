@@ -255,9 +255,46 @@ public class Dialog<TResult> : Runnable<TResult>, IDesignable
         DefaultAcceptView = dialogButton;
         dialogButton.IsDefault = true;
 
+        // A button's shadow changes the gap it needs, so the minimum size follows it
+        dialogButton.ShadowStyleChanged += (_, _) =>
+                                           {
+                                               UpdateMinimumButtonsSize ();
+                                               UpdateSizes ();
+                                           };
+
         _buttonContainer?.Add (dialogButton);
         Padding.Thickness = Padding.Thickness with { Bottom = _buttonContainer!.GetHeightRequiredForSubViews () };
-        _minimumButtonsSize = new Size (_buttonContainer?.GetWidthRequiredForSubViews () ?? 0, _buttonContainer?.GetHeightRequiredForSubViews () ?? 0);
+        UpdateMinimumButtonsSize ();
+    }
+
+    // Sets the minimum size of the button row from the width its SubViews require plus the gap columns between buttons.
+    private void UpdateMinimumButtonsSize ()
+    {
+        int width = (_buttonContainer?.GetWidthRequiredForSubViews () ?? 0) + GetButtonGapColumns ();
+
+        _minimumButtonsSize = new Size (width, _buttonContainer?.GetHeightRequiredForSubViews () ?? 0);
+    }
+
+    // The Aligner gives one space between buttons only when the container has room for it. A dialog sized to its
+    // buttons has none, so each gap needs a column here. A gap whose left button has a shadow needs no column: the
+    // shadow is drawn in the button's frame and provides the space.
+    private int GetButtonGapColumns ()
+    {
+        if (_buttonContainer is null || !ButtonAlignmentModes.FastHasFlags (AlignmentModes.AddSpaceBetweenItems))
+        {
+            return 0;
+        }
+
+        // Items in the alignment group in physical left-to-right order
+        List<View> group = _buttonContainer.SubViews.Where (v => PosAlign.HasGroupId (v, Dimension.Width, GetHashCode ())).ToList ();
+
+        if (ButtonAlignmentModes.FastHasFlags (AlignmentModes.EndToStart))
+        {
+            group.Reverse ();
+        }
+
+        // Each item except the last has a gap after it
+        return group.Take (group.Count - 1).Count (v => v.ShadowStyle is null or ShadowStyles.None);
     }
 
     /// <summary>
@@ -309,6 +346,7 @@ public class Dialog<TResult> : Runnable<TResult>, IDesignable
                 dialogButton.X = Pos.Align (ButtonAlignment, ButtonAlignmentModes, GetHashCode ());
             }
 
+            UpdateMinimumButtonsSize ();
             UpdateSizes ();
         }
     }

@@ -80,7 +80,7 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
         _fileSystem = fileSystem;
         Style = new FileDialogStyle (fileSystem);
         ButtonAlignment = Alignment.End;
-        ButtonAlignmentModes = AlignmentModes.IgnoreFirstOrLast;
+        ButtonAlignmentModes = AlignmentModes.IgnoreFirstOrLast | AlignmentModes.AddSpaceBetweenItems;
 
         // Ensure we get Accept for any subviews; esp TreeView
         CommandsToBubbleUp = [Command.Accept];
@@ -140,6 +140,7 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
             Y = 1,
             Visible = false
         };
+        _typeFilterDropDown.ValueChanged += TypeFilterDropDown_ValueChanged;
         Add (_typeFilterDropDown);
 
         // Create table view container (right pane)
@@ -199,26 +200,33 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
         _tableView = new TableView { Width = Dim.Fill (), Height = Dim.Fill (_tbFind!) - 1, FullRowSelect = true, Id = "_tableView" };
         _tableView.CollectionNavigator = new FileDialogCollectionNavigator (this, _tableView);
         _tableView.KeyBindings.ReplaceCommands (Key.Space, Command.Toggle);
-        _tableView.Activating += OnTableViewActivating;
+        _tableView.MouseEvent += TableViewOnMouseEvent;
         _tableView.ViewportSettings |= ViewportSettingsFlags.HasScrollBars;
 
         Style.TableStyle = _tableView.Style;
 
+        // Returns null (no change) unless Style.AlternateRowBackground is set
+        Style.TableStyle.RowColorGetter = GetAlternateRowScheme;
+
         ColumnStyle nameStyle = Style.TableStyle.GetOrCreateColumnStyle (0);
         nameStyle.MinWidth = 10;
         nameStyle.ColorGetter = ColorGetter;
+        nameStyle.HeaderColorGetter = HeaderColorGetter;
 
         ColumnStyle sizeStyle = Style.TableStyle.GetOrCreateColumnStyle (1);
         sizeStyle.MinWidth = 10;
         sizeStyle.ColorGetter = ColorGetter;
+        sizeStyle.HeaderColorGetter = HeaderColorGetter;
 
         ColumnStyle dateModifiedStyle = Style.TableStyle.GetOrCreateColumnStyle (2);
         dateModifiedStyle.MinWidth = 30;
         dateModifiedStyle.ColorGetter = ColorGetter;
+        dateModifiedStyle.HeaderColorGetter = HeaderColorGetter;
 
         ColumnStyle typeStyle = Style.TableStyle.GetOrCreateColumnStyle (3);
         typeStyle.MinWidth = 6;
         typeStyle.ColorGetter = ColorGetter;
+        typeStyle.HeaderColorGetter = HeaderColorGetter;
 
         _tableViewContainer.Add (_tableView);
 
@@ -324,6 +332,8 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
         _tbPath.Title = Style.PathCaption;
         _tbFind.Title = Style.SearchCaption;
         ApplyKeyHints ();
+        ApplyTreeToggle ();
+        ApplyNavigationLayout ();
         _treeRoots = Style.TreeRootGetter ();
         Style.IconProvider.IsOpenGetter = _treeView.IsExpanded;
         _treeView.AddObjects (_treeRoots.Keys);
@@ -343,6 +353,8 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
                 RefreshState ();
             }
         }
+
+        ApplyTypeFilterPlacement ();
 
         // if no path has been provided
         if (Path.Length <= 0)
@@ -367,6 +379,90 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
         _keyHints.Text = Style.KeyHints;
         _keyHints.Visible = hasHints;
         _tableViewContainer.Height = hasHints ? Dim.Fill (1) : Dim.Fill ();
+    }
+
+    // Removes the Tree toggle from the button row when Style.ShowTreeToggle is false. It is removed (not hidden)
+    // because hidden buttons still take part in the button row's alignment.
+    private void ApplyTreeToggle ()
+    {
+        if (Style.ShowTreeToggle)
+        {
+            return;
+        }
+
+        _btnTreeToggle.SuperView?.Remove (_btnTreeToggle);
+
+        // The tree cannot be shown, so its splitter border is not drawn and takes no column
+        _tableViewContainer.Border.Thickness = SplitterThickness;
+    }
+
+    // The table container, and the tree, start directly below the path text box when the navigation row is not needed.
+    // The navigation row is kept when Style.ShowNavigationButtons is true, or when the type filter is on it
+    // (Style.ShowTreeToggle is true and AllowedTypes is not empty).
+    private void ApplyNavigationLayout ()
+    {
+        bool filterOnNavigationRow = Style.ShowTreeToggle && AllowedTypes.Count > 0;
+        bool hasNavigationRow = Style.ShowNavigationButtons || filterOnNavigationRow;
+
+        // Without the navigation row, one empty row separates the path box from the table and the tree
+        _tableViewContainer.Y = hasNavigationRow ? Pos.Bottom (_btnBack) : Pos.Bottom (_tbPath) + 1;
+        _treeView.Y = hasNavigationRow ? Pos.Bottom (_btnBack) : Pos.Bottom (_tbPath) + 1;
+
+        UpdateNavigationVisibility ();
+    }
+
+    // Moves the type filter onto the button row, at the left, when the Tree toggle is hidden. Otherwise the filter stays
+    // on the navigation row at the right.
+    private void ApplyTypeFilterPlacement ()
+    {
+        if (_typeFilterDropDown is null || Style.ShowTreeToggle || AllowedTypes.Count == 0)
+        {
+            return;
+        }
+
+        // The buttons are SubViews of the dialog's button container (Dialog.AddButton). The filter joins the buttons'
+        // alignment group and is added first, so with IgnoreFirstOrLast it takes the place the Tree toggle had at the left
+        // and Cancel/OK align to its right. Cancel and OK are re-added after it to keep the group's order.
+        View? buttonContainer = _buttonContainer;
+
+        if (buttonContainer is null)
+        {
+            return;
+        }
+
+        Remove (_typeFilterDropDown);
+        _typeFilterDropDown.X = Pos.Align (ButtonAlignment, ButtonAlignmentModes, GetHashCode ());
+        _typeFilterDropDown.Y = Pos.Top (_btnCancel);
+        buttonContainer.Add (_typeFilterDropDown);
+
+        Button [] buttons = [_btnCancel, _btnOk];
+
+        foreach (Button button in buttons)
+        {
+            buttonContainer.Remove (button);
+            buttonContainer.Add (button);
+        }
+    }
+
+    // Choosing an entry of the type filter makes it the current filter. EndInit sets the drop-down's value to the
+    // filter that is already current, so that assignment does nothing. Entries are matched by their text; AllowedTypes
+    // entries with identical text cannot be told apart.
+    private void TypeFilterDropDown_ValueChanged (object? sender, ValueChangedEventArgs<string?> e)
+    {
+        IAllowedType? selected = AllowedTypes.FirstOrDefault (a => a.ToString () == e.NewValue);
+
+        if (selected is null || selected == CurrentFilter)
+        {
+            return;
+        }
+
+        CurrentFilter = selected;
+
+        _tbPath.ClearAllSelection ();
+        _tbPath.Autocomplete?.ClearSuggestions ();
+
+        State?.RefreshChildren ();
+        WriteStateToTableView ();
     }
 
     /// <summary>

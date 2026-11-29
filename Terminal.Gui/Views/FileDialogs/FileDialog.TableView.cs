@@ -116,6 +116,12 @@ public partial class FileDialog
 
     private void TableViewOnAccepted (object? sender, CommandEventArgs e)
     {
+        // A double click on a header or on empty space below the rows is not a row activation
+        if (e.Context?.Binding is MouseBinding { MouseEvent.Position: { } position } && _tableView.ScreenToCell (position.X, position.Y) is null)
+        {
+            return;
+        }
+
         if (TryAcceptMulti ())
         {
             return;
@@ -131,7 +137,13 @@ public partial class FileDialog
             return;
         }
 
-        FileSystemInfoStats stats = RowToStats (_tableView.Value!.SelectedCell.Y);
+        // An empty directory (e.g. with ShowParentEntry off) has no row to accept
+        if (_tableView.Value is null || _tableView.Table?.Rows == 0)
+        {
+            return;
+        }
+
+        FileSystemInfoStats stats = RowToStats (_tableView.Value.SelectedCell.Y);
 
         if (stats.FileSystemInfo is IFileInfo f)
         {
@@ -143,15 +155,18 @@ public partial class FileDialog
 
     private Scheme ColorGetter (CellColorGetterArgs args)
     {
-        FileSystemInfoStats stats = RowToStats (args.RowIndex);
-
         if (!Style.UseColors)
         {
-            return _tableView.GetScheme ();
+            return args.RowScheme;
         }
 
+        FileSystemInfoStats stats = RowToStats (args.RowIndex);
+
         Color foreground = Style.ColorProvider.GetColor (stats.FileSystemInfo!) ?? GetAttributeForRole (VisualRole.Normal).Foreground;
-        Color background = GetAttributeForRole (VisualRole.Normal).Background;
+
+        // With the default (no stripes) the dialog's normal background is used; with stripes the row's background is used
+        // so that the stripe shows through
+        Color background = Style.AlternateRowBackground is null ? GetAttributeForRole (VisualRole.Normal).Background : args.RowScheme.Normal.Background;
 
         // TODO: Add some kind of cache for this
         return new Scheme
@@ -163,6 +178,29 @@ public partial class FileDialog
             Active = args.RowScheme.Active,
             HotActive = args.RowScheme.HotActive,
             Disabled = args.RowScheme.Disabled
+        };
+    }
+
+    // Returns null (the table's normal scheme) unless stripes are on and the row is odd (index 1, 3, 5, ...).
+    // The scheme of an odd row keeps the table's foreground and selection colours and only changes the background.
+    private Scheme? GetAlternateRowScheme (RowColorGetterArgs args)
+    {
+        if (Style.AlternateRowBackground is not { } stripe || args.RowIndex % 2 == 0)
+        {
+            return null;
+        }
+
+        Scheme baseScheme = _tableView.GetScheme ();
+
+        return new Scheme
+        {
+            Normal = WithBackground (baseScheme.Normal, stripe),
+            HotNormal = WithBackground (baseScheme.HotNormal, stripe),
+            Focus = baseScheme.Focus,
+            HotFocus = baseScheme.HotFocus,
+            Active = baseScheme.Active,
+            HotActive = baseScheme.HotActive,
+            Disabled = WithBackground (baseScheme.Disabled, stripe)
         };
     }
 
@@ -181,30 +219,29 @@ public partial class FileDialog
         return string.Format (Strings.fdCtxSortAsc, _tableView.Table!.ColumnNames [clickedCol]);
     }
 
+    // Header text is drawn bold in the table's normal colours whether or not the table has focus, so it
+    // does not look like the selected row when the table is focused. Style.HeaderBackground, when set, replaces the background.
+    private Scheme HeaderColorGetter (HeaderColorGetterArgs args)
+    {
+        Attribute normal = args.RowScheme.Normal;
+        Color background = Style.HeaderBackground ?? normal.Background;
+        Attribute bold = new (normal.Foreground, background, normal.Style | TextStyle.Bold);
+
+        return new Scheme
+        {
+            Normal = bold,
+            Focus = bold,
+            HotFocus = bold
+        };
+    }
+
+    private static Attribute WithBackground (Attribute attribute, Color background) => new (attribute.Foreground, background, attribute.Style);
+
     private void HideColumn (int clickedCol)
     {
         ColumnStyle style = _tableView.Style.GetOrCreateColumnStyle (clickedCol);
         style.Visible = false;
         _tableView.Update ();
-    }
-
-    private void OnTableViewActivating (object? sender, CommandEventArgs e)
-    {
-        // Only handle mouse clicks, not keyboard selections
-        if (e.Context?.Binding is not MouseBinding { MouseEvent: { } mouse })
-        {
-            return;
-        }
-
-        _tableView.ScreenToCell (mouse.Position!.Value.X, mouse.Position!.Value.Y, out int? clickedCol);
-
-        if (clickedCol is null || !mouse.Flags.FastHasFlags (MouseFlags.LeftButtonClicked))
-        {
-            return;
-        }
-
-        // left click in a header
-        SortColumn (clickedCol.Value);
     }
 
     private FileSystemInfoStats RowToStats (int rowIndex) => State?.Children [rowIndex]!;
@@ -297,6 +334,25 @@ public partial class FileDialog
 
             default: return false;
         }
+    }
+
+    private void TableViewOnMouseEvent (object? sender, Mouse mouse)
+    {
+        if (!mouse.Flags.FastHasFlags (MouseFlags.LeftButtonClicked) || mouse.Position is not { } position)
+        {
+            return;
+        }
+
+        // Only a click on a header sorts; clicks on rows fall through to the TableView (selection)
+        Point? cell = _tableView.ScreenToCell (position.X, position.Y, out int? clickedCol);
+
+        if (cell is not null || clickedCol is null)
+        {
+            return;
+        }
+
+        SortColumn (clickedCol.Value);
+        mouse.Handled = true;
     }
 
     // BUGBUG: See https://github.com/tui-cs/Terminal.Gui/issues/5087#issuecomment-4328093883

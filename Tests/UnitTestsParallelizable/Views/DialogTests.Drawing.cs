@@ -80,10 +80,10 @@ public partial class DialogTests
         dialog.Draw ();
 
         var expected = """
-                       ┌────────┐
-                       │        │
-                       │CancelOK│
-                       └────────┘
+                       ┌─────────┐
+                       │         │
+                       │Cancel OK│
+                       └─────────┘
                        """;
 
         DriverAssert.AssertDriverContentsAre (expected, output, driver);
@@ -218,10 +218,10 @@ public partial class DialogTests
         dialog.Draw ();
 
         var expected = """
-                       ┌────────────┐
-                       │            │
-                       │HelpCancelOK│
-                       └────────────┘
+                       ┌──────────────┐
+                       │              │
+                       │Help Cancel OK│
+                       └──────────────┘
                        """;
 
         DriverAssert.AssertDriverContentsAre (expected, output, driver);
@@ -266,10 +266,10 @@ public partial class DialogTests
         dialog.Draw ();
 
         var expected = """
-                       ┌────────┐
-                       │        │
-                       │CancelOK│
-                       └────────┘
+                       ┌─────────┐
+                       │         │
+                       │Cancel OK│
+                       └─────────┘
                        """;
 
         DriverAssert.AssertDriverContentsAre (expected, output, driver);
@@ -314,10 +314,10 @@ public partial class DialogTests
         dialog.Draw ();
 
         var expected = """
-                       ┌────────┐
-                       │        │
-                       │CancelOK│
-                       └────────┘
+                       ┌─────────┐
+                       │         │
+                       │Cancel OK│
+                       └─────────┘
                        """;
 
         DriverAssert.AssertDriverContentsAre (expected, output, driver);

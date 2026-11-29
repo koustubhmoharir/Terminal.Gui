@@ -23,6 +23,21 @@ public class FileDialogStyle
     public string CancelButtonText { get; set; } = Strings.btnCancel;
 
     /// <summary>
+    ///     Gets or sets the background colour of odd rows (row index 1, 3, 5, ...) of the files table, so the rows are
+    ///     striped. Even rows keep the table's normal background. Defaults to <see langword="null"/> (no stripes).
+    /// </summary>
+    /// <remarks>Set before the dialog is shown.</remarks>
+    public Color? AlternateRowBackground { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the background colour of the column header text of the files table. The header text keeps the
+    ///     table's normal foreground and is bold, whether or not the table has focus. Defaults to <see langword="null"/>,
+    ///     which uses the table's normal background.
+    /// </summary>
+    /// <remarks>Set before the dialog is shown.</remarks>
+    public Color? HeaderBackground { get; set; }
+
+    /// <summary>
     ///     Gets or sets the class that is responsible for determining which color to use to represent files and
     ///     directories when <see cref="UseColors"/> is <see langword="true"/>.
     /// </summary>
@@ -169,6 +184,34 @@ public class FileDialogStyle
     ///     </para>
     /// </summary>
     public bool PreserveFilenameOnDirectoryChanges { get; set; }
+
+    /// <summary>
+    ///     Gets or sets whether the Up (▲), Back (◄-) and Forward (-►) buttons are shown above the files table. Defaults to
+    ///     <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    ///     When <see langword="false"/> the buttons are never shown and the row they occupy is removed, so the files table
+    ///     starts directly below the path text box. The keyboard shortcuts for going up, back and forward still work.
+    ///     Set before the dialog is shown.
+    /// </remarks>
+    public bool ShowNavigationButtons { get; set; } = true;
+
+    /// <summary>
+    ///     Gets or sets whether the ".." row that navigates to the parent directory is listed in the files table. Defaults
+    ///     to <see langword="true"/>.
+    /// </summary>
+    /// <remarks>Set before the dialog is shown. A directory with no entries shows an empty table when this is <see langword="false"/>.</remarks>
+    public bool ShowParentEntry { get; set; } = true;
+
+    /// <summary>
+    ///     Gets or sets whether the Tree toggle button is shown in the dialog's button row. Defaults to <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    ///     When <see langword="false"/> the Tree toggle button is not shown and the directory tree stays hidden. If
+    ///     <see cref="FileDialog.AllowedTypes"/> is not empty the file type drop-down is shown at the left of the button row
+    ///     instead. Set before the dialog is shown.
+    /// </remarks>
+    public bool ShowTreeToggle { get; set; } = true;
 
     private Dictionary<IDirectoryInfo, string> DefaultTreeRootGetter ()
     {

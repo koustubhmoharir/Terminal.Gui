@@ -126,7 +126,7 @@ internal class FileDialogState
 
     private void AddParentNavigation (List<FileSystemInfoStats> children, IDirectoryInfo dir)
     {
-        if (dir.Parent is not { } parent)
+        if (!Parent.Style.ShowParentEntry || dir.Parent is not { } parent)
         {
             return;
         }

@@ -252,14 +252,19 @@ public partial class FileDialog
 
     private void UpdateNavigationVisibility ()
     {
-        _btnBack.Visible = _history.CanBack ();
-        _btnForward.Visible = _history.CanForward ();
-        _btnUp.Visible = _history.CanUp ();
+        // Style.ShowNavigationButtons hides all three buttons; the keyboard shortcuts keep working
+        _btnBack.Visible = Style.ShowNavigationButtons && _history.CanBack ();
+        _btnForward.Visible = Style.ShowNavigationButtons && _history.CanForward ();
+        _btnUp.Visible = Style.ShowNavigationButtons && _history.CanUp ();
     }
 
     // --- Tree visibility management ---
 
     private void ToggleTreeVisibility () => SetTreeVisible (!_treeView.Visible);
+
+    // The dashed left border of the table container is the splitter next to the tree. The tree can only be shown when
+    // Style.ShowTreeToggle is true, so the splitter (and its column) is only kept then.
+    private Thickness SplitterThickness => Style.ShowTreeToggle ? new Thickness (1, 0, 0, 0) : Thickness.Empty;
 
     private void SetTreeVisible (bool visible)
     {
@@ -283,7 +288,7 @@ public partial class FileDialog
             _tableViewContainer.X = 0;
             _tableViewContainer.Width = Dim.Fill ();
             _tableViewContainer.Arrangement = ViewArrangement.Fixed;
-            _tableViewContainer.Border.Thickness = new Thickness (1, 0, 0, 0);
+            _tableViewContainer.Border.Thickness = SplitterThickness;
         }
         _btnTreeToggle.Text = GetTreeToggleText (visible);
 

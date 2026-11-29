@@ -110,9 +110,15 @@ public partial class FileDialog
 
     private void Delete ()
     {
-        IFileSystemInfo [] toDelete = GetFocusedFiles ()!;
+        IFileSystemInfo? []? focused = GetFocusedFiles ();
 
-        if (FileOperationsHandler.Delete (App, toDelete))
+        // No focused row (e.g. the directory is empty) means nothing to delete
+        if (focused is null)
+        {
+            return;
+        }
+
+        if (FileOperationsHandler.Delete (App, focused!))
         {
             RefreshState ();
         }

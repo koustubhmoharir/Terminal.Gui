@@ -915,10 +915,10 @@ public partial class DialogTests
         dialog.Draw ();
 
         var expected = """
-                       ┌─────┐
-                       │     │
-                       │NoYes│
-                       └─────┘
+                       ┌──────┐
+                       │      │
+                       │No Yes│
+                       └──────┘
                        """;
 
         DriverAssert.AssertDriverContentsAre (expected, output, driver);
