@@ -158,18 +158,36 @@ public partial class FileDialog
 
     private Scheme ColorGetter (CellColorGetterArgs args)
     {
-        if (!Style.UseColors)
+        bool isSelectedRow = IsSelectionGutterRow (args.RowIndex);
+        Color? customForeground = GetCellForeground (args.ColIdex, args.RowIndex);
+
+        if (!Style.UseColors && customForeground is null && !isSelectedRow)
         {
             return args.RowScheme;
         }
 
-        FileSystemInfoStats stats = RowToStats (args.RowIndex);
-
-        Color foreground = Style.ColorProvider.GetColor (stats.FileSystemInfo!) ?? GetAttributeForRole (VisualRole.Normal).Foreground;
+        Color foreground = customForeground ?? GetAttributeForRole (VisualRole.Normal).Foreground;
 
         // With the default (no stripes) the dialog's normal background is used; with stripes the row's background is used
         // so that the stripe shows through
         Color background = Style.AlternateRowBackground is null ? GetAttributeForRole (VisualRole.Normal).Background : args.RowScheme.Normal.Background;
+
+        // The selected row of the gutter look keeps its own colours, in bold, instead of the selection colours
+        if (isSelectedRow)
+        {
+            Attribute selectedRowAttribute = new (foreground, background, TextStyle.Bold);
+
+            return new Scheme
+            {
+                Normal = selectedRowAttribute,
+                HotNormal = selectedRowAttribute,
+                Focus = selectedRowAttribute,
+                HotFocus = selectedRowAttribute,
+                Active = selectedRowAttribute,
+                HotActive = selectedRowAttribute,
+                Disabled = args.RowScheme.Disabled
+            };
+        }
 
         // TODO: Add some kind of cache for this
         return new Scheme
@@ -184,26 +202,37 @@ public partial class FileDialog
         };
     }
 
-    // Returns null (the table's normal scheme) unless stripes are on and the row is odd (index 1, 3, 5, ...).
-    // The scheme of an odd row keeps the table's foreground and selection colours and only changes the background.
+    // Returns null (the table's normal scheme) unless stripes are on and the row is odd (index 1, 3, 5, ...), or the row is
+    // the selected row of the selection gutter look. The scheme of an odd row keeps the table's foreground and selection
+    // colours and only changes the background. The selected row of the gutter look has no selection colours, so the table
+    // does not paint it with them.
     private Scheme? GetAlternateRowScheme (RowColorGetterArgs args)
     {
-        if (Style.AlternateRowBackground is not { } stripe || args.RowIndex % 2 == 0)
+        bool isSelectedRow = IsSelectionGutterRow (args.RowIndex);
+        bool isStripedRow = Style.AlternateRowBackground is not null && args.RowIndex % 2 == 1;
+
+        if (!isStripedRow && !isSelectedRow)
         {
             return null;
         }
 
         Scheme baseScheme = _tableView.GetScheme ();
+        Color? stripe = isStripedRow ? Style.AlternateRowBackground : null;
+
+        Attribute Striped (Attribute attribute) => stripe is { } background ? WithBackground (attribute, background) : attribute;
+
+        Attribute rowNormal = Striped (baseScheme.Normal);
+        Attribute rowHotNormal = Striped (baseScheme.HotNormal);
 
         return new Scheme
         {
-            Normal = WithBackground (baseScheme.Normal, stripe),
-            HotNormal = WithBackground (baseScheme.HotNormal, stripe),
-            Focus = baseScheme.Focus,
-            HotFocus = baseScheme.HotFocus,
-            Active = baseScheme.Active,
-            HotActive = baseScheme.HotActive,
-            Disabled = WithBackground (baseScheme.Disabled, stripe)
+            Normal = rowNormal,
+            HotNormal = rowHotNormal,
+            Focus = isSelectedRow ? rowNormal : baseScheme.Focus,
+            HotFocus = isSelectedRow ? rowHotNormal : baseScheme.HotFocus,
+            Active = isSelectedRow ? rowNormal : baseScheme.Active,
+            HotActive = isSelectedRow ? rowHotNormal : baseScheme.HotActive,
+            Disabled = Striped (baseScheme.Disabled)
         };
     }
 
@@ -214,13 +243,16 @@ public partial class FileDialog
         {
             isAsc = false;
 
-            return string.Format (Strings.fdCtxSortDesc, _tableView.Table!.ColumnNames [clickedCol]);
+            return string.Format (Strings.fdCtxSortDesc, GetColumnName (clickedCol));
         }
 
         isAsc = true;
 
-        return string.Format (Strings.fdCtxSortAsc, _tableView.Table!.ColumnNames [clickedCol]);
+        return string.Format (Strings.fdCtxSortAsc, GetColumnName (clickedCol));
     }
+
+    // The header text of a column without the blank gutter in front of the Filename header
+    private string GetColumnName (int col) => _tableView.Table!.ColumnNames [col].TrimStart ();
 
     // Header text is drawn bold in the table's normal colours whether or not the table has focus, so it
     // does not look like the selected row when the table is focused. Style.HeaderBackground, when set, replaces the background.
@@ -276,7 +308,7 @@ public partial class FileDialog
         string sort = GetProposedNewSortOrder (clickedCol, out bool isAsc);
 
         PopoverMenu contextMenu = new ([
-                                           new MenuItem (string.Format (Strings.fdCtxHide, StripArrows (_tableView.Table!.ColumnNames [clickedCol])),
+                                           new MenuItem (string.Format (Strings.fdCtxHide, StripArrows (GetColumnName (clickedCol))),
                                                          string.Empty,
                                                          () => HideColumn (clickedCol)),
                                            new MenuItem (StripArrows (sort), string.Empty, () => SortColumn (clickedCol, isAsc))
@@ -346,6 +378,14 @@ public partial class FileDialog
 
     private void TableViewOnMouseEvent (object? sender, Mouse mouse)
     {
+        // The wheel scrolls the viewport and leaves the selection where it is (TableView would move the selection instead)
+        if (TryScrollTableByWheel (mouse))
+        {
+            mouse.Handled = true;
+
+            return;
+        }
+
         if (!mouse.Flags.FastHasFlags (MouseFlags.LeftButtonClicked) || mouse.Position is not { } position)
         {
             return;
@@ -361,6 +401,34 @@ public partial class FileDialog
 
         SortColumn (clickedCol.Value);
         mouse.Handled = true;
+    }
+
+    // Scrolls the table's viewport by WheelRowsPerNotch rows per wheel notch, clamped to the content. Horizontal wheel is not handled here.
+    private bool TryScrollTableByWheel (Mouse mouse)
+    {
+        if (mouse.Flags.FastHasFlags (MouseFlags.WheeledDown))
+        {
+            ScrollTableViewport (WheelRowsPerNotch);
+
+            return true;
+        }
+
+        if (mouse.Flags.FastHasFlags (MouseFlags.WheeledUp))
+        {
+            ScrollTableViewport (-WheelRowsPerNotch);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ScrollTableViewport (int rows)
+    {
+        int maxY = _tableView.MaxViewPort ().Y;
+        int y = Math.Clamp (_tableView.Viewport.Y + rows, 0, maxY);
+
+        _tableView.Viewport = _tableView.Viewport with { Y = y };
     }
 
     // BUGBUG: See https://github.com/tui-cs/Terminal.Gui/issues/5087#issuecomment-4328093883

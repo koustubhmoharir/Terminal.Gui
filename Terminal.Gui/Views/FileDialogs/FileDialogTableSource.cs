@@ -11,7 +11,7 @@ internal class FileDialogTableSource (FileDialog? dlg, FileDialogState? state, F
 
     public string [] ColumnNames =>
     [
-        MaybeAddSortArrows (style!.FilenameColumnName, 0),
+        GutterIfAny + MaybeAddSortArrows (style!.FilenameColumnName, 0),
         MaybeAddSortArrows (style.SizeColumnName, 1),
         MaybeAddSortArrows (style.ModifiedColumnName, 2),
         MaybeAddSortArrows (style.TypeColumnName, 3)
@@ -33,20 +33,14 @@ internal class FileDialogTableSource (FileDialog? dlg, FileDialogState? state, F
         throw new ArgumentOutOfRangeException (nameof (col));
     }
 
+    // Blank gutter cells in front of the Filename text (see FileDialogStyle.SelectionGutter); the FileDialog paints the mark over them
+    private string GutterIfAny => style!.SelectionGutter ? FileDialog.SelectionGutterBlank : string.Empty;
+
     private object GetColumnValue (int col, FileSystemInfoStats? stats)
     {
         switch (col)
         {
-            case 0:
-                // do not use icon for ".."
-                if (stats?.IsParent ?? false)
-                {
-                    return stats.Name;
-                }
-
-                string icon = dlg!.Style.IconProvider.GetIconWithOptionalSpace (stats!.FileSystemInfo);
-
-                return (icon + stats.Name).Trim ();
+            case 0: return GutterIfAny + GetNameText (stats);
 
             case 1:
                 return stats?.HumanReadableLength ?? string.Empty;
@@ -65,6 +59,19 @@ internal class FileDialogTableSource (FileDialog? dlg, FileDialogState? state, F
             default:
                 throw new ArgumentOutOfRangeException (nameof (col));
         }
+    }
+
+    private string GetNameText (FileSystemInfoStats? stats)
+    {
+        // do not use icon for ".."
+        if (stats?.IsParent ?? false)
+        {
+            return stats.Name;
+        }
+
+        string icon = dlg!.Style.IconProvider.GetIconWithOptionalSpace (stats!.FileSystemInfo);
+
+        return (icon + stats.Name).Trim ();
     }
 
     private string MaybeAddSortArrows (string name, int idx)

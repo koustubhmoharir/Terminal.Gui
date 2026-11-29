@@ -38,6 +38,14 @@ public class FileDialogStyle
     public Color? HeaderBackground { get; set; }
 
     /// <summary>
+    ///     Gets or sets whether the file type colour (see <see cref="ColorProvider"/>) applies only to the Filename column.
+    ///     When <see langword="true"/> the Size, Modified and Type columns use the table's normal foreground, on the row's
+    ///     background, so stripes still show. Defaults to <see langword="false"/>.
+    /// </summary>
+    /// <remarks>Only has an effect when <see cref="UseColors"/> is <see langword="true"/>. Set before the dialog is shown.</remarks>
+    public bool ColorFilenameOnly { get; set; }
+
+    /// <summary>
     ///     Gets or sets the class that is responsible for determining which color to use to represent files and
     ///     directories when <see cref="UseColors"/> is <see langword="true"/>.
     /// </summary>
@@ -134,6 +142,17 @@ public class FileDialogStyle
     /// <summary>Gets or sets the text displayed in the 'Search' text box when user has not supplied any input yet.</summary>
     public string SearchCaption { get; set; } = Strings.fdSearchCaption;
 
+    /// <summary>
+    ///     Gets or sets whether a two-column gutter is shown at the left of each row of the files table, before the Filename
+    ///     text. The selected row shows <c>"&gt; "</c> in the gutter and is drawn in its own colours (not the selection
+    ///     colours) and bold. Defaults to <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The gutter mark is painted over the blank gutter cells after the table is drawn, while the table has focus it
+    ///     uses the selection colours. Set before the dialog is shown.
+    /// </remarks>
+    public bool SelectionGutter { get; set; }
+
     /// <summary>Gets or sets the header text displayed in the Size column of the files table.</summary>
     public string SizeColumnName { get; set; } = Strings.fdSize;
 
@@ -184,6 +203,15 @@ public class FileDialogStyle
     ///     </para>
     /// </summary>
     public bool PreserveFilenameOnDirectoryChanges { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the colour that the Modified column blends toward, by the age of each entry's last write: a
+    ///     one-day-old or newer entry shows this colour, a seven-day-old entry two thirds of the way from the table's normal
+    ///     foreground to it, a thirty-day-old entry one third of the way, and older entries the normal foreground.
+    ///     Defaults to <see langword="null"/>, which turns this off.
+    /// </summary>
+    /// <remarks>Applies whether or not <see cref="UseColors"/> is <see langword="true"/>. Set before the dialog is shown.</remarks>
+    public Color? RecentlyModifiedForeground { get; set; }
 
     /// <summary>
     ///     Gets or sets whether the Up (▲), Back (◄-) and Forward (-►) buttons are shown above the files table. Defaults to
