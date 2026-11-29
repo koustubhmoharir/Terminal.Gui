@@ -10,14 +10,12 @@ internal class FileDialogHistory (FileDialog dlg)
     public bool Back ()
     {
         IDirectoryInfo? goTo = null;
-        FileSystemInfoStats? restoreSelection = null;
         string? restorePath = null;
 
         if (CanBack ())
         {
             FileDialogState backTo = _back.Pop ();
             goTo = backTo.Directory;
-            restoreSelection = backTo.Selected;
             restorePath = backTo.Path;
         }
         else if (CanUp ())
@@ -32,12 +30,8 @@ internal class FileDialogHistory (FileDialog dlg)
         }
 
         _forward.Push (dlg.State ?? throw new InvalidOperationException ());
+        // The selection and scroll offset of the folder come from the dialog's folder memory
         dlg.PushState (goTo, false, true, false, restorePath);
-
-        if (restoreSelection is { })
-        {
-            dlg.RestoreSelection (restoreSelection.FileSystemInfo);
-        }
 
         return true;
     }

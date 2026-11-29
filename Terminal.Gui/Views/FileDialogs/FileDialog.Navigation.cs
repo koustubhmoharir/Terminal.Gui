@@ -29,12 +29,7 @@ public partial class FileDialog
 
     /// <summary>Select <paramref name="toRestore"/> in the table view (if present)</summary>
     /// <param name="toRestore"></param>
-    internal void RestoreSelection (IFileSystemInfo? toRestore)
-    {
-        int row = State!.Children.IndexOf (r => r.FileSystemInfo == toRestore);
-        _tableView.SetSelection (0, row >= 0 ? row : 0, false);
-        _tableView.EnsureCursorIsVisible ();
-    }
+    internal void RestoreSelection (IFileSystemInfo? toRestore) => ReselectByName (toRestore?.Name);
 
     private bool CancelSearch ()
     {
@@ -95,6 +90,16 @@ public partial class FileDialog
         {
             _pushingState = true;
 
+            // A refresh of the same folder (or a change into a search of it) keeps no memory of the list it replaces;
+            // leaving a folder for another one remembers its selection and scroll offset
+            bool sameFolder = State is { } && _pathComparer.Equals (FolderKey (State.Directory), FolderKey (newState.Directory));
+            IDirectoryInfo? leftFolder = State?.Directory;
+
+            if (State is { } && (newState is SearchState || !sameFolder))
+            {
+                RememberFolderView ();
+            }
+
             // push the old state to history
             if (addCurrentStateToHistory)
             {
@@ -123,16 +128,14 @@ public partial class FileDialog
                 _history.ClearForward ();
             }
 
-            if (_tableView.Viewport.Y != 0)
+            if (sameFolder)
             {
-                _tableView.Viewport = _tableView.Viewport with { Y = 0 };
+                ApplySelection (null, 0, 0);
             }
-
-            if (_tableView.Viewport.X != 0)
+            else
             {
-                _tableView.Viewport = _tableView.Viewport with { X = 0 };
+                ShowFolderView (newState, leftFolder);
             }
-            _tableView.SetSelection (0, 0, false);
 
             SetNeedsDraw ();
             UpdateNavigationVisibility ();

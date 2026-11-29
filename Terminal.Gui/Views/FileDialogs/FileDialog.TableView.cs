@@ -94,11 +94,14 @@ public partial class FileDialog
 
     internal void SortColumn (int col, bool isAsc)
     {
+        string? selectedName = GetSelectedName ();
+
         // set a sort order
         _currentSortColumn = col;
         _currentSortIsAsc = isAsc;
 
         ApplySort ();
+        ReselectByName (selectedName);
     }
 
     private string AspectGetter (object o)
@@ -288,10 +291,15 @@ public partial class FileDialog
 
     private void SortColumn (int clickedCol)
     {
+        string? selectedName = GetSelectedName ();
+
         GetProposedNewSortOrder (clickedCol, out bool isAsc);
         SortColumn (clickedCol, isAsc);
 
         _tableView.Table = new FileDialogTableSource (this, State, Style, _currentSortColumn, _currentSortIsAsc);
+
+        // Setting the table selects the first row, so the selected entry is found again in the sorted list
+        ReselectByName (selectedName);
     }
 
     private static string StripArrows (string columnName) => columnName.Replace (" (▼)", string.Empty).Replace (" (▲)", string.Empty);
@@ -377,7 +385,6 @@ public partial class FileDialog
             _pushingState = true;
 
             SetPathToSelectedObject (dest);
-            State!.Selected = stats;
             _tbPath.Autocomplete?.ClearSuggestions ();
         }
         finally

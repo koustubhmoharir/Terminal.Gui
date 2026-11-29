@@ -35,8 +35,6 @@ internal class FileDialogState
     /// <summary>Gets what was entered in the path text box of the dialog when the state was active.</summary>
     public string Path { get; }
 
-    public FileSystemInfoStats? Selected { get; set; }
-
     protected IEnumerable<FileSystemInfoStats> GetChildren (IDirectoryInfo dir)
     {
         List<FileSystemInfoStats> children = [];

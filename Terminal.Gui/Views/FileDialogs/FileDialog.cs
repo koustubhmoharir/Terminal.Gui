@@ -456,6 +456,8 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
             return;
         }
 
+        string? selectedName = GetSelectedName ();
+
         CurrentFilter = selected;
 
         _tbPath.ClearAllSelection ();
@@ -463,6 +465,9 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
 
         State?.RefreshChildren ();
         WriteStateToTableView ();
+
+        // The selected entry stays selected when it is still listed
+        ReselectByName (selectedName);
     }
 
     /// <summary>
