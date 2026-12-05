@@ -1456,6 +1456,20 @@ public class TextFieldTests (ITestOutputHelper output) : TestDriverBase
         Assert.Equal ("", tf.Text);
     }
 
+    // Claude - Opus 5.5
+    [Fact]
+    public void Ctrl_W_Kills_Word_Left_As_Ctrl_Backspace_Does ()
+    {
+        TextField tf = new () { Text = "select name from" };
+        tf.InsertionPoint = tf.Text.Length;
+
+        Assert.True (tf.NewKeyDownEvent (Key.W.WithCtrl));
+        Assert.Equal ("select name ", tf.Text);
+
+        Assert.True (tf.NewKeyDownEvent (Key.Backspace.WithCtrl));
+        Assert.Equal ("select ", tf.Text);
+    }
+
     // Copilot
     [Fact]
     public void Paste_Uses_Clipboard_Text ()

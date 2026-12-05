@@ -48,7 +48,7 @@ public partial class TextField
         [Command.CutToEndOfLine] = Bind.All (Key.K.WithCtrl),
         [Command.CutToStartOfLine] = Bind.All (Key.K.WithCtrl.WithShift),
         [Command.KillWordRight] = Bind.All (Key.Delete.WithCtrl),
-        [Command.KillWordLeft] = Bind.All (Key.Backspace.WithCtrl),
+        [Command.KillWordLeft] = Bind.All (Key.Backspace.WithCtrl, Key.W.WithCtrl),
 
         // Overwrite mode
         [Command.ToggleOverwrite] = Bind.All (Key.InsertChar),
