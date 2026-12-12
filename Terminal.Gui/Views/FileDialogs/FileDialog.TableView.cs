@@ -448,17 +448,8 @@ public partial class FileDialog
 
         IFileSystemInfo? dest = stats.IsParent ? State!.Directory : stats.FileSystemInfo;
 
-        try
-        {
-            _pushingState = true;
-
-            SetPathToSelectedObject (dest);
-            _tbPath.Autocomplete?.ClearSuggestions ();
-        }
-        finally
-        {
-            _pushingState = false;
-        }
+        ShowSelectedPath (dest);
+        _tbPath.Autocomplete?.ClearSuggestions ();
     }
 
     /// <summary>

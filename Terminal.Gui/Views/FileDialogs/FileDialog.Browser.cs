@@ -89,9 +89,6 @@ public partial class FileDialog
 
     private void ApplyBrowserState (FileDialogBrowserState state)
     {
-        _folderViewMemory.Clear ();
-        foreach (FileDialogFolderView folder in state.Folders)
-            _folderViewMemory [folder.Directory] = new FolderViewMemory (folder.Name, folder.Index, folder.ViewportY);
         _currentSortColumn = Math.Clamp (state.SortColumn, 0, 3);
         _currentSortIsAsc = state.SortAscending;
         if (state.FilterIndex >= 0 && state.FilterIndex < AllowedTypes.Count && _typeFilterDropDown is { })
@@ -105,6 +102,15 @@ public partial class FileDialog
         if (!CanBrowse (dir.FullName) && BrowserFallbackDirectory is { })
             dir = StringToDirectoryInfo (BrowserFallbackDirectory);
         PushState (new FileDialogState (dir, this), false, true, false);
+
+        // After PushState, which remembers the folder the dialog loaded first (the current directory) with its first row selected
+        _folderViewMemory.Clear ();
+
+        foreach (FileDialogFolderView folder in state.Folders)
+        {
+            _folderViewMemory [System.IO.Path.TrimEndingDirectorySeparator (folder.Directory)] = new FolderViewMemory (folder.Name, folder.Index, folder.ViewportY);
+        }
+
         bool restoredDirectory = _pathComparer.Equals (dir.FullName, state.Directory);
         if (restoredDirectory && state.Focus == "path")
         {
@@ -121,7 +127,7 @@ public partial class FileDialog
             ApplySelection (state.Current.Name, state.Current.Index, state.Current.ViewportY);
             if (state.Focus != "path" && State?.Children.Length > 0 && _tableView.Value is { } selected
                 && !State.Children [selected.SelectedCell.Y].IsParent)
-                SetPathToSelectedObject (State.Children [selected.SelectedCell.Y].FileSystemInfo);
+                ShowSelectedPath (State.Children [selected.SelectedCell.Y].FileSystemInfo);
         }
         switch (state.Focus)
         {
@@ -167,6 +173,6 @@ public partial class FileDialog
         PushState (StringToDirectoryInfo (folder), true);
         ApplySelection (System.IO.Path.GetFileName (path), 0, 0);
         if (State?.Children.Length > 0 && _tableView.Value is { } selected)
-            SetPathToSelectedObject (State.Children [selected.SelectedCell.Y].FileSystemInfo);
+            ShowSelectedPath (State.Children [selected.SelectedCell.Y].FileSystemInfo);
     }
 }

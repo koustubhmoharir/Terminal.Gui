@@ -221,6 +221,22 @@ public partial class FileDialog
 
     private void TreeView_SelectionChanged (object? sender, SelectionChangedEventArgs<IFileSystemInfo> e) => SetPathToSelectedObject (e.NewValue);
 
+    // Shows the path of the selected entry in the path box. A changed path normally navigates, so a selected folder would be entered:
+    // the flag keeps the dialog in the folder it shows.
+    private void ShowSelectedPath (IFileSystemInfo? selected)
+    {
+        try
+        {
+            _pushingState = true;
+
+            SetPathToSelectedObject (selected);
+        }
+        finally
+        {
+            _pushingState = false;
+        }
+    }
+
     private void SetPathToSelectedObject (IFileSystemInfo? selected)
     {
         if (selected is null)
