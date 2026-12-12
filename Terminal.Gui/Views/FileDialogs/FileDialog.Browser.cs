@@ -119,7 +119,8 @@ public partial class FileDialog
         else
         {
             ApplySelection (state.Current.Name, state.Current.Index, state.Current.ViewportY);
-            if (state.Focus != "path" && State?.Children.Length > 0 && _tableView.Value is { } selected)
+            if (state.Focus != "path" && State?.Children.Length > 0 && _tableView.Value is { } selected
+                && !State.Children [selected.SelectedCell.Y].IsParent)
                 SetPathToSelectedObject (State.Children [selected.SelectedCell.Y].FileSystemInfo);
         }
         switch (state.Focus)
