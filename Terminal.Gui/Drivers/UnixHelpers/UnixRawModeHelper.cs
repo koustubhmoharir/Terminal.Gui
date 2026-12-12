@@ -80,7 +80,7 @@ internal sealed class UnixRawModeHelper : IDisposable
             _termiosFd = fd;
 
             // Get current terminal attributes
-            int result = tcgetattr (_termiosFd, out _originalTermios);
+            int result = _haveSavedTermios ? 0 : tcgetattr (_termiosFd, out _originalTermios);
 
             if (result != 0)
             {
@@ -97,6 +97,7 @@ internal sealed class UnixRawModeHelper : IDisposable
 
             // Create modified attributes for raw mode
             Termios raw = _originalTermios;
+            raw.c_cc = (byte [])_originalTermios.c_cc.Clone ();
 
             try
             {

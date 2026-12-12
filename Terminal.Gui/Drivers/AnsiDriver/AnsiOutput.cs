@@ -182,6 +182,34 @@ public partial class AnsiOutput : OutputBase, IOutput, IInlineOutput
         Write (EscSeqUtils.CSI_EnableBracketedPaste);
     }
 
+    internal bool CanReleaseTerminal => _platform == AnsiPlatform.UnixRaw && AppModel == AppModel.FullScreen && _unixWriter is null;
+
+    internal void ReleaseTerminal (bool kittyEnabled)
+    {
+        if (!CanReleaseTerminal)
+        {
+            throw new InvalidOperationException ("Terminal output cannot be released on this driver.");
+        }
+        if (kittyEnabled)
+        {
+            Write (EscSeqUtils.CSI_DisableKittyKeyboardFlags);
+        }
+        Write (EscSeqUtils.CSI_DisableBracketedPaste);
+        Write (EscSeqUtils.CSI_DisableMouseEvents);
+        Write (EscSeqUtils.CSI_ResetAttributes);
+        Write (EscSeqUtils.CSI_RestoreCursorAndRestoreAltBufferWithBackscroll);
+        Write (EscSeqUtils.CSI_ShowCursor);
+    }
+
+    internal void ReacquireTerminal (bool kittyEnabled)
+    {
+        InitializeTerminal ();
+        if (kittyEnabled)
+        {
+            Write (EscSeqUtils.CSI_EnableKittyKeyboardFlags (EscSeqUtils.KittyKeyboardRequestedFlags));
+        }
+    }
+
     /// <summary>
     ///     Writes the sequence that enables or disables terminal mouse reporting, then records the new state.
     ///     Does nothing if the state is unchanged.

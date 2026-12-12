@@ -15,7 +15,7 @@ namespace Terminal.Gui.App;
 ///     <para>This class is designed to be managed by <see cref="ApplicationImpl"/></para>
 /// </summary>
 /// <typeparam name="TInputRecord">Type of raw input events, e.g. <see cref="ConsoleKeyInfo"/> for .NET driver</typeparam>
-internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInlineRenderCoordinator, IMouseReportingCoordinator where TInputRecord : struct
+internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInlineRenderCoordinator, IMouseReportingCoordinator, ITerminalHandoffCoordinator where TInputRecord : struct
 {
     /// <summary>
     ///     Creates a new coordinator that will manage the main UI loop and input thread.
@@ -41,6 +41,8 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
     private readonly IApplicationMainLoop<TInputRecord> _loop;
     private readonly IComponentFactory<TInputRecord> _componentFactory;
     private readonly CancellationTokenSource _runCancellationTokenSource = new ();
+    private CancellationTokenSource _inputCancellationTokenSource = new ();
+    private bool _terminalReleased;
     private readonly ConcurrentQueue<TInputRecord> _inputQueue;
     private readonly IInputProcessor _inputProcessor;
     private readonly Lock _oLockInitialization = new ();
@@ -92,7 +94,7 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
     {
         lock (_oLockInitialization)
         {
-            if (_stopCalled)
+            if (_stopCalled || _terminalReleased)
             {
                 return;
             }
@@ -170,11 +172,97 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
                 Logging.Warning ($"Kitty keyboard protocol disable failed: {ex.Message}");
             }
             _runCancellationTokenSource.Cancel ();
+            _inputCancellationTokenSource.Cancel ();
             _output?.Dispose ();
         }
 
         // Wait for input infinite loop to exit
         _inputTask?.Wait ();
+        _input?.Dispose ();
+    }
+
+    public IDisposable ReleaseTerminal (IApplication app)
+    {
+        if (Environment.CurrentManagedThreadId != app.MainThreadId)
+        {
+            throw new InvalidOperationException ("Terminal handoff must run on the application thread.");
+        }
+        lock (_oLockInitialization)
+        {
+            if (_stopCalled || _terminalReleased || _input is not AnsiInput input || !input.CanReleaseTerminal
+                || _output is not AnsiOutput output || !output.CanReleaseTerminal
+                || Console.IsInputRedirected || Console.IsOutputRedirected)
+            {
+                throw new NotSupportedException ("Terminal handoff requires an attached fullscreen Unix ANSI driver.");
+            }
+
+            _terminalReleased = true;
+            _inputCancellationTokenSource.Cancel ();
+            // Unix input polls without blocking. Never grant ownership until it has exited.
+            try
+            {
+                (_inputTask ?? throw new InvalidOperationException ("Input reader was not started.")).GetAwaiter ().GetResult ();
+            }
+            catch
+            {
+                RestartTerminalInput ();
+                throw;
+            }
+            while (_inputQueue.TryDequeue (out _)) { }
+            bool kitty = _driver?.KittyKeyboardCapabilities?.IsSupported == true;
+            try
+            {
+                output.ReleaseTerminal (kitty);
+                input.ReleaseTerminal ();
+            }
+            catch
+            {
+                try { input.ReacquireTerminal (); output.ReacquireTerminal (kitty); }
+                finally { RestartTerminalInput (); }
+                throw;
+            }
+            return new TerminalLease (Environment.CurrentManagedThreadId, () =>
+            {
+                lock (_oLockInitialization)
+                {
+                    try
+                    {
+                        input.ReacquireTerminal ();
+                        output.ReacquireTerminal (kitty);
+                        if (UnixIOHelper.TryGetTerminalSize (out Size size))
+                        {
+                            _driver?.SetScreenSize (size.Width, size.Height);
+                        }
+                        output.InvalidatePhysicalState (_loop.OutputBuffer);
+                        app.TopRunnableView?.SetNeedsDraw ();
+                    }
+                    finally { RestartTerminalInput (); }
+                }
+            });
+        }
+    }
+
+    private void RestartTerminalInput ()
+    {
+        _inputCancellationTokenSource.Dispose ();
+        _inputCancellationTokenSource = new CancellationTokenSource ();
+        _inputTask = Task.Run (() => _input!.Run (_inputCancellationTokenSource.Token));
+        _terminalReleased = false;
+    }
+
+    private sealed class TerminalLease (int ownerThread, Action reacquire) : IDisposable
+    {
+        private Action? _reacquire = reacquire;
+        public void Dispose ()
+        {
+            if (_reacquire is null) { return; }
+            if (Environment.CurrentManagedThreadId != ownerThread)
+            {
+                throw new InvalidOperationException ("Terminal handoff must be resumed on the application thread.");
+            }
+            Action? action = Interlocked.Exchange (ref _reacquire, null);
+            action?.Invoke ();
+        }
     }
 
     private void BootMainLoop (IApplication? app)
@@ -379,14 +467,13 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
 
             try
             {
-                _input.Run (_runCancellationTokenSource.Token);
+                _input.Run (_inputCancellationTokenSource.Token);
             }
             catch (OperationCanceledException)
             {
                 Trace.Lifecycle (app?.MainThreadId.ToString (), "Init", $"{app?.MainThreadId}Input loop canceled");
             }
 
-            _input.Dispose ();
         }
         catch (Exception e)
         {
@@ -399,7 +486,7 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
         {
             Trace.Lifecycle (app?.MainThreadId.ToString (), "Init", "Input loop exited cleanly");
         }
-        else
+        else if (!_inputCancellationTokenSource.IsCancellationRequested)
         {
             Logging.Critical ($"app: {app?.MainThreadId}Input loop exited early (stop not called)");
         }

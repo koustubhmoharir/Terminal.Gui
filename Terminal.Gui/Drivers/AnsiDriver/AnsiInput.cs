@@ -157,6 +157,30 @@ public class AnsiInput : InputImpl<char>, ITestableInput<char>
         }
     }
 
+    // Handoff is currently supported only for a real Unix ANSI terminal.
+    internal bool CanReleaseTerminal => _platform == AnsiPlatform.UnixRaw && _unixRawMode is { IsRawModeEnabled: true };
+
+    internal void ReleaseTerminal ()
+    {
+        if (!CanReleaseTerminal)
+        {
+            throw new InvalidOperationException ("Terminal input cannot be released on this driver.");
+        }
+        _unixRawMode!.Restore ();
+        if (_unixRawMode.IsRawModeEnabled)
+        {
+            throw new IOException ("Could not restore terminal input mode.");
+        }
+    }
+
+    internal void ReacquireTerminal ()
+    {
+        if (_unixRawMode is null || !_unixRawMode.TryEnable ())
+        {
+            throw new IOException ("Could not restore terminal raw input mode.");
+        }
+    }
+
     internal void SetMouseDisabled (bool disabled) => _windowsVTInput?.SetMouseDisabled (disabled);
 
     /// <inheritdoc/>
@@ -228,7 +252,7 @@ public class AnsiInput : InputImpl<char>, ITestableInput<char>
     private IEnumerable<char> ReadUnixInput (byte [] buffer)
     {
         // Poll again to ensure data is still available
-        while (_pollMap is { } && UnixIOHelper.IsInputAvailable (_pollMap))
+        if (_pollMap is { } && UnixIOHelper.IsInputAvailable (_pollMap))
         {
             if ((_pollMap [0].revents & (short)UnixIOHelper.Condition.PollIn) == 0)
             {

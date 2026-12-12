@@ -57,7 +57,7 @@ public abstract class InputImpl<TInputRecord> : IInput<TInputRecord>
 
             do
             {
-                while (Peek ())
+                while (!effectiveToken.IsCancellationRequested && Peek ())
                 {
                     //Logging.Trace($"Read...");
                     IEnumerable<TInputRecord> records = Read ();
