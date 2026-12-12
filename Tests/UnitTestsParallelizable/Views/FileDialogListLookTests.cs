@@ -79,7 +79,7 @@ public class FileDialogListLookTests : TestDriverBase
 
     // Claude - Haiku 5.5
     [Fact]
-    public void ColorFilenameOnly_True_ColoursOnlyTheFilename ()
+    public void ColorTypeOnly_True_ColoursOnlyTheTypeColumn ()
     {
         IDriver driver = CreateTestDriver (100, 30);
         MockFileSystem fileSystem = new ();
@@ -87,22 +87,109 @@ public class FileDialogListLookTests : TestDriverBase
 
         using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
         dialog.Style.UseColors = true;
-        dialog.Style.ColorFilenameOnly = true;
-        dialog.Style.ColorProvider.FilenameToColor ["file.txt"] = Color.Red;
+        dialog.Style.ColorTypeOnly = true;
+        dialog.Style.ColorProvider.ExtensionToColor [".txt"] = Color.Red;
         TableView tableView = GetTableView (dialog);
         Cell [,] contents = Render (driver, dialog, tableView);
 
         (int row, int col) = FindText (contents, "file.txt")!.Value;
-        Assert.Equal (Color.Red, contents [row, col].Attribute!.Value.Foreground);
+        Color normal = tableView.GetScheme ().Normal.Foreground;
 
-        List<Cell> otherColumns = CellsRightOfName (contents, row, col + "file.txt".Length);
-        Assert.NotEmpty (otherColumns);
-        Assert.All (otherColumns, c => Assert.NotEqual (Color.Red, c.Attribute!.Value.Foreground));
+        // The name and the Size column keep the normal foreground
+        Assert.Equal (normal, contents [row, col].Attribute!.Value.Foreground);
+
+        // Only the Type column (the last one) is red: the extension's own colour
+        (int typeRow, int typeCol) = FindText (contents, ".txt", col + "file.txt".Length)!.Value;
+        Assert.Equal (row, typeRow);
+
+        List<Cell> redCells = CellsRightOfName (contents, row, col + "file.txt".Length).Where (c => c.Attribute!.Value.Foreground == Color.Red).ToList ();
+        Assert.Equal (".txt".Length, redCells.Count);
+
+        for (int i = 0; i < ".txt".Length; i++)
+        {
+            Assert.Equal (Color.Red, contents [typeRow, typeCol + i].Attribute!.Value.Foreground);
+        }
     }
 
     // Claude - Haiku 5.5
     [Fact]
-    public void ColorFilenameOnly_False_ColoursEveryColumn ()
+    public void ColorTypeOnly_ExtensionWithoutColour_TypeColumnLooksAsWithoutTheOption ()
+    {
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = new ();
+        fileSystem.AddFile ("/test-dir/file.xyz", new MockFileData ("contents"));
+
+        Attribute? Rendered (bool typeOnly)
+        {
+            using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+            dialog.Style.UseColors = true;
+            dialog.Style.ColorTypeOnly = typeOnly;
+            TableView tableView = GetTableView (dialog);
+            Cell [,] contents = Render (driver, dialog, tableView);
+            (int row, int col) = FindText (contents, "file.xyz")!.Value;
+            (int typeRow, int typeCol) = FindText (contents, ".xyz", col + "file.xyz".Length)!.Value;
+            Assert.Equal (row, typeRow);
+
+            return contents [typeRow, typeCol].Attribute;
+        }
+
+        Assert.Equal (Rendered (false), Rendered (true));
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void ColorTypeOnly_True_ModifiedColumnKeepsRecentlyModifiedForeground ()
+    {
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = new ();
+        fileSystem.AddFile ("/test-dir/file.txt", new MockFileData ("contents"));
+        fileSystem.File.SetLastWriteTime ("/test-dir/file.txt", new DateTime (2026, 1, 9, 0, 0, 0));
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.UseColors = true;
+        dialog.Style.ColorTypeOnly = true;
+        dialog.Style.DateFormat = "yyyy-MM-dd";
+        dialog.Style.RecentlyModifiedForeground = Color.Yellow;
+        dialog.Clock = () => new DateTime (2026, 1, 9, 12, 0, 0);
+        TableView tableView = GetTableView (dialog);
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "2026-01-09")!.Value;
+
+        Assert.Equal (Color.Yellow, contents [row, col].Attribute!.Value.Foreground);
+    }
+
+    // Claude - Haiku 5.5
+    [Theory]
+    [InlineData (true)]
+    [InlineData (false)]
+    public void FilenameForeground_ColoursFilesAndFolders_AndNothingElse (bool useColors)
+    {
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = new ();
+        fileSystem.AddFile ("/test-dir/file.txt", new MockFileData ("contents"));
+        fileSystem.AddDirectory ("/test-dir/folder");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.UseColors = useColors;
+        dialog.Style.ColorTypeOnly = true;
+        dialog.Style.FilenameForeground = Color.Blue;
+        TableView tableView = GetTableView (dialog);
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int fileRow, int fileCol) = FindText (contents, "file.txt")!.Value;
+        (int folderRow, int folderCol) = FindText (contents, "folder")!.Value;
+
+        Assert.Equal (Color.Blue, contents [fileRow, fileCol].Attribute!.Value.Foreground);
+        Assert.Equal (Color.Blue, contents [folderRow, folderCol].Attribute!.Value.Foreground);
+
+        // The columns right of the name are not blue
+        Assert.All (CellsRightOfName (contents, fileRow, fileCol + "file.txt".Length), c => Assert.NotEqual (Color.Blue, c.Attribute!.Value.Foreground));
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void Defaults_ColourEveryColumn ()
     {
         IDriver driver = CreateTestDriver (100, 30);
         MockFileSystem fileSystem = new ();
@@ -193,7 +280,7 @@ public class FileDialogListLookTests : TestDriverBase
 
     // Claude - Haiku 5.5
     [Fact]
-    public void SelectionGutter_SelectedRowHasMarkWithFocusAttribute_WhenTableIsFocused ()
+    public void SelectionGutter_SelectedRowMarkUsesNormalAttribute_WhenTableIsFocused ()
     {
         IDriver driver = CreateTestDriver (100, 30);
         MockFileSystem fileSystem = CreateNamedFiles ("a.txt", "b.txt", "c.txt");
@@ -209,8 +296,241 @@ public class FileDialogListLookTests : TestDriverBase
 
         Assert.Equal (">", contents [row, col - 2].Grapheme);
         Assert.Equal (" ", contents [row, col - 1].Grapheme);
-        Assert.Equal (tableView.GetScheme ().Focus, contents [row, col - 2].Attribute);
-        Assert.Equal (tableView.GetScheme ().Focus, contents [row, col - 1].Attribute);
+        Assert.Equal (tableView.GetScheme ().Normal, contents [row, col - 2].Attribute);
+        Assert.Equal (tableView.GetScheme ().Normal, contents [row, col - 1].Attribute);
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectionGutter_SelectedRowMarkIsOnTheStripe_WhenTheRowIsStriped ()
+    {
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("a.txt", "b.txt", "c.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.AlternateRowBackground = Color.DarkGray;
+        TableView tableView = GetTableView (dialog);
+
+        // Row 1 (a.txt) is a striped row
+        tableView.SetSelection (0, 1, false);
+        tableView.SetFocus ();
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "a.txt")!.Value;
+
+        Assert.Equal (">", contents [row, col - 2].Grapheme);
+        Assert.Equal (Color.DarkGray, contents [row, col - 2].Attribute!.Value.Background);
+        Assert.Equal (Color.DarkGray, contents [row, col - 1].Attribute!.Value.Background);
+        Assert.Equal (tableView.GetScheme ().Normal.Foreground, contents [row, col - 2].Attribute!.Value.Foreground);
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectedFilenameAttribute_Focused_NameTextOnlyUsesIt ()
+    {
+        Attribute selected = new (Color.Black, Color.Blue, TextStyle.Bold);
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("a.txt", "b.txt", "c.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.SelectedFilenameAttribute = selected;
+        TableView tableView = GetTableView (dialog);
+        tableView.SetSelection (0, 2, false);
+        tableView.SetFocus ();
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "b.txt")!.Value;
+
+        for (int i = 0; i < "b.txt".Length; i++)
+        {
+            Assert.Equal (selected, contents [row, col + i].Attribute);
+        }
+
+        // Neither the gutter nor the column's padding is part of the block
+        Assert.NotEqual (selected, contents [row, col - 1].Attribute);
+        Assert.NotEqual (selected, contents [row, col - 2].Attribute);
+        Assert.NotEqual (selected, contents [row, col + "b.txt".Length].Attribute);
+
+        // Other rows are not
+        (int otherRow, int otherCol) = FindText (contents, "a.txt")!.Value;
+        Assert.NotEqual (selected, contents [otherRow, otherCol].Attribute);
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectedFilenameAttribute_NotFocused_NameKeepsItsOwnColourInBold ()
+    {
+        Attribute selected = new (Color.Black, Color.Blue, TextStyle.Bold);
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("a.txt", "b.txt", "c.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.FilenameForeground = Color.Red;
+        dialog.Style.SelectedFilenameAttribute = selected;
+        TableView tableView = GetTableView (dialog);
+        tableView.SetSelection (0, 2, false);
+        Assert.False (tableView.HasFocus);
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "b.txt")!.Value;
+        Attribute name = contents [row, col].Attribute!.Value;
+
+        Assert.Equal (Color.Red, name.Foreground);
+        Assert.True (name.Style.HasFlag (TextStyle.Bold));
+        Assert.NotEqual (selected, contents [row, col].Attribute);
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectedFilenameAttribute_NotSet_FocusedNameIsAsBefore ()
+    {
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("a.txt", "b.txt", "c.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.FilenameForeground = Color.Red;
+        TableView tableView = GetTableView (dialog);
+        tableView.SetSelection (0, 2, false);
+        tableView.SetFocus ();
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "b.txt")!.Value;
+        Attribute name = contents [row, col].Attribute!.Value;
+
+        Assert.Equal (Color.Red, name.Foreground);
+        Assert.True (name.Style.HasFlag (TextStyle.Bold));
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectedFilenameAttribute_StripedRow_PaddingKeepsTheStripe_AndTypeColourStaysBold ()
+    {
+        Attribute selected = new (Color.Black, Color.Blue, TextStyle.Bold);
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("a.txt", "b.txt", "c.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.UseColors = true;
+        dialog.Style.ColorTypeOnly = true;
+        dialog.Style.ColorProvider.ExtensionToColor [".txt"] = Color.Red;
+        dialog.Style.AlternateRowBackground = Color.DarkGray;
+        dialog.Style.SelectedFilenameAttribute = selected;
+        TableView tableView = GetTableView (dialog);
+
+        // Row 1 (a.txt) is a striped row
+        tableView.SetSelection (0, 1, false);
+        tableView.SetFocus ();
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "a.txt")!.Value;
+
+        Assert.Equal (selected, contents [row, col].Attribute);
+        Assert.Equal (selected, contents [row, col + "a.txt".Length - 1].Attribute);
+        Assert.Equal (Color.DarkGray, contents [row, col + "a.txt".Length].Attribute!.Value.Background);
+
+        (int typeRow, int typeCol) = FindText (contents, ".txt", col + "a.txt".Length)!.Value;
+        Assert.Equal (row, typeRow);
+        Assert.Equal (Color.Red, contents [typeRow, typeCol].Attribute!.Value.Foreground);
+        Assert.True (contents [typeRow, typeCol].Attribute!.Value.Style.HasFlag (TextStyle.Bold));
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectedFilenameAttribute_TruncatedName_CoversTheShownTextOnly ()
+    {
+        Attribute selected = new (Color.Black, Color.Blue, TextStyle.Bold);
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("averyveryverylongfilename.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.SelectedFilenameAttribute = selected;
+        dialog.Style.TableStyle!.GetOrCreateColumnStyle (0).MaxWidth = 12;
+        TableView tableView = GetTableView (dialog);
+        tableView.SetSelection (0, 1, false);
+        tableView.SetFocus ();
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "averyvery")!.Value;
+
+        // The shown text is cut with the indicator, and all of it (but nothing after it) is in the block
+        int end = col;
+
+        while (contents [row, end].Attribute == selected)
+        {
+            end++;
+        }
+
+        string shown = string.Concat (Enumerable.Range (col, end - col).Select (c => contents [row, c].Grapheme));
+        Assert.StartsWith ("averyvery", shown);
+        Assert.EndsWith ("…", shown);
+        Assert.NotEqual (selected, contents [row, end].Attribute);
+        Assert.NotEqual (selected, contents [row, col - 1].Attribute);
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectedFilenameAttribute_ScrolledRight_CoversTheVisiblePartOfTheName ()
+    {
+        Attribute selected = new (Color.Black, Color.Blue, TextStyle.Bold);
+        IDriver driver = CreateTestDriver (40, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("abcdefgh.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.SelectedFilenameAttribute = selected;
+        TableView tableView = GetTableView (dialog);
+        tableView.SetSelection (0, 1, false);
+        tableView.SetFocus ();
+        Render (driver, dialog, tableView);
+
+        // Scroll so that the gutter and "ab" are out of view
+        tableView.Viewport = tableView.Viewport with { X = 4 };
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        (int row, int col) = FindText (contents, "cdefgh.txt")!.Value;
+        Assert.Equal (tableView.ViewportToScreen (Point.Empty).X, col);
+
+        for (int i = 0; i < "cdefgh.txt".Length; i++)
+        {
+            Assert.Equal (selected, contents [row, col + i].Attribute);
+        }
+
+        Assert.NotEqual (selected, contents [row, col + "cdefgh.txt".Length].Attribute);
+    }
+
+    // Claude - Haiku 5.5
+    [Fact]
+    public void SelectedFilenameAttribute_WideGlyphsInTheName_AreInTheBlock ()
+    {
+        Attribute selected = new (Color.Black, Color.Blue, TextStyle.Bold);
+        IDriver driver = CreateTestDriver (100, 30);
+        MockFileSystem fileSystem = CreateNamedFiles ("世界.txt");
+
+        using FileDialog dialog = CreateDialog (driver, fileSystem, "/test-dir");
+        dialog.Style.SelectionGutter = true;
+        dialog.Style.SelectedFilenameAttribute = selected;
+        TableView tableView = GetTableView (dialog);
+        tableView.SetSelection (0, 1, false);
+        tableView.SetFocus ();
+        Cell [,] contents = Render (driver, dialog, tableView);
+
+        // "世界" takes four columns before ".txt"
+        (int row, int dot) = FindText (contents, ".txt")!.Value;
+        Assert.Equal ("界", contents [row, dot - 2].Grapheme);
+
+        for (int c = dot - 4; c < dot + ".txt".Length; c++)
+        {
+            Assert.Equal (selected, contents [row, c].Attribute);
+        }
+
+        Assert.NotEqual (selected, contents [row, dot - 5].Attribute);
+        Assert.NotEqual (selected, contents [row, dot + ".txt".Length].Attribute);
     }
 
     // Claude - Haiku 5.5
@@ -419,14 +739,14 @@ public class FileDialogListLookTests : TestDriverBase
         throw new InvalidOperationException ($"No header point found for column {column}");
     }
 
-    private static (int Row, int Col)? FindText (Cell [,] contents, string text)
+    private static (int Row, int Col)? FindText (Cell [,] contents, string text, int fromCol = 0)
     {
         int rows = contents.GetLength (0);
         int cols = contents.GetLength (1);
 
         for (int r = 0; r < rows; r++)
         {
-            for (int c = 0; c + text.Length <= cols; c++)
+            for (int c = fromCol; c + text.Length <= cols; c++)
             {
                 if (MatchesAt (contents, r, c, text))
                 {

@@ -13,6 +13,7 @@ public partial class FileDialog
 
     private const int NameColumn = 0;
     private const int ModifiedColumn = 2;
+    private const int TypeColumn = 3;
 
     // Ages (in days) at which the Modified colour fades, see FileDialogStyle.RecentlyModifiedForeground
     private const int RecentlyModifiedDays = 1;
@@ -84,7 +85,13 @@ public partial class FileDialog
             return GetRecentlyModifiedForeground (lastWrite, Clock (), GetAttributeForRole (VisualRole.Normal).Foreground, recent);
         }
 
-        if (!Style.UseColors || (Style.ColorFilenameOnly && col != NameColumn))
+        // The name colour is not the file type colour, so it does not depend on UseColors
+        if (col == NameColumn && Style.FilenameForeground is { } filename)
+        {
+            return filename;
+        }
+
+        if (!Style.UseColors || (Style.ColorTypeOnly && col != TypeColumn))
         {
             return null;
         }
@@ -92,8 +99,9 @@ public partial class FileDialog
         return Style.ColorProvider.GetColor (stats.FileSystemInfo!);
     }
 
-    // Paints the gutter mark over the blank gutter cells of the selected row, after the table has drawn its rows
-    private void PaintSelectionGutter ()
+    // Paints the gutter mark, and the selected name when the table has focus, over the cells of the selected row, after the
+    // table has drawn its rows
+    private void PaintSelectedRow ()
     {
         if (!Style.SelectionGutter || _tableView.Value is not { } selection || _tableView.Table is null || _tableView.Table.Rows == 0)
         {
@@ -115,8 +123,8 @@ public partial class FileDialog
             return;
         }
 
-        Attribute attribute = _tableView.HasFocus ? _tableView.GetScheme ().Focus : GetSelectedRowNormal (row);
-        _tableView.SetAttribute (attribute);
+        // The mark never takes the selection colours: it is drawn in the row's normal colours, focused or not
+        _tableView.SetAttribute (GetSelectedRowNormal (row));
 
         int startCol = -_tableView.Viewport.X;
 
@@ -131,9 +139,96 @@ public partial class FileDialog
 
             _tableView.AddStr (col, line, SelectionGutterMark [i].ToString ());
         }
+
+        PaintSelectedFilename (row, line);
     }
 
-    // The normal colours of the row's background, used for the gutter mark when the table does not have focus
+    // Paints the name text (with its icon) of the selected row in Style.SelectedFilenameAttribute while the table has focus. The
+    // gutter and the column's padding keep the colours the table gave them. The text is what the table drew, cut as it cuts it.
+    private void PaintSelectedFilename (int row, int line)
+    {
+        if (!_tableView.HasFocus || Style.SelectedFilenameAttribute is not { } attribute)
+        {
+            return;
+        }
+
+        string shown = GetShownName (row, line);
+
+        if (shown.Length <= SelectionGutterBlank.Length)
+        {
+            return;
+        }
+
+        _tableView.SetAttribute (attribute);
+
+        int col = -_tableView.Viewport.X + SelectionGutterBlank.Length;
+
+        foreach (string grapheme in GraphemeHelper.GetGraphemes (shown [SelectionGutterBlank.Length..]))
+        {
+            int width = grapheme.GetColumns ();
+
+            // A glyph that is scrolled out of the viewport, or only partly in it, is left as the table drew it
+            if (col >= 0 && col + width <= _tableView.Viewport.Width)
+            {
+                _tableView.AddStr (col, line, grapheme);
+            }
+
+            col += width;
+        }
+    }
+
+    // The text of the selected row's Filename cell as the table draws it: the gutter and the name, cut to the column width the way
+    // TableView.TruncateOrPad cuts it (by grapheme, with the column's truncation indicator), and without the padding.
+    private string GetShownName (int row, int line)
+    {
+        string text = _tableView.Table! [row, NameColumn].ToString () ?? string.Empty;
+        int cellWidth = GetNameCellWidth (line);
+
+        if (text.GetColumns () < cellWidth)
+        {
+            return text;
+        }
+
+        string indicator = _tableView.Style.GetColumnStyleIfAny (NameColumn)?.TruncationIndicator ?? string.Empty;
+        int indicatorWidth = indicator.GetColumns ();
+        int reserve = indicatorWidth > 0 && indicatorWidth < cellWidth - 1 ? indicatorWidth : 0;
+        StringBuilder shown = new ();
+        int remaining = cellWidth;
+
+        foreach (string grapheme in GraphemeHelper.GetGraphemes (text))
+        {
+            int width = grapheme.GetColumns ();
+
+            if (remaining - width - reserve <= 0)
+            {
+                break;
+            }
+
+            shown.Append (grapheme);
+            remaining -= width;
+        }
+
+        return shown.Append (reserve > 0 ? indicator : string.Empty).ToString ();
+    }
+
+    // The width the table gives the Filename cell, including the column separator: where the next visible column starts
+    private int GetNameCellWidth (int line)
+    {
+        int contentWidth = _tableView.GetContentSize ().Width;
+
+        for (int x = 0; x < contentWidth; x++)
+        {
+            if (_tableView.ScreenToCell (x - _tableView.Viewport.X, line) is { } cell && cell.X != NameColumn)
+            {
+                return x;
+            }
+        }
+
+        // The Filename column is the only visible one
+        return contentWidth + 1;
+    }
+
+    // The normal colours of the row's background, used for the gutter mark
     private Attribute GetSelectedRowNormal (int row)
     {
         Scheme baseScheme = _tableView.GetScheme ();

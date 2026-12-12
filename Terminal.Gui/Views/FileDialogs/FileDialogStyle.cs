@@ -38,12 +38,31 @@ public class FileDialogStyle
     public Color? HeaderBackground { get; set; }
 
     /// <summary>
-    ///     Gets or sets whether the file type colour (see <see cref="ColorProvider"/>) applies only to the Filename column.
-    ///     When <see langword="true"/> the Size, Modified and Type columns use the table's normal foreground, on the row's
-    ///     background, so stripes still show. Defaults to <see langword="false"/>.
+    ///     Gets or sets whether the file type colour (see <see cref="ColorProvider"/>) applies only to the Type column.
+    ///     When <see langword="true"/> the Filename and Size columns use the table's normal foreground (the Filename column
+    ///     can take <see cref="FilenameForeground"/> instead), on the row's background, so stripes still show. The Modified
+    ///     column keeps <see cref="RecentlyModifiedForeground"/>. Defaults to <see langword="false"/>.
     /// </summary>
     /// <remarks>Only has an effect when <see cref="UseColors"/> is <see langword="true"/>. Set before the dialog is shown.</remarks>
-    public bool ColorFilenameOnly { get; set; }
+    public bool ColorTypeOnly { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the foreground colour of every name in the Filename column, files and folders alike. It takes the
+    ///     place of the file type colour (see <see cref="ColorProvider"/>) in that column, whether or not
+    ///     <see cref="UseColors"/> is set. Defaults to <see langword="null"/>, which colours names as
+    ///     <see cref="UseColors"/> says.
+    /// </summary>
+    /// <remarks>Set before the dialog is shown.</remarks>
+    public Color? FilenameForeground { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the attribute of the selected row's name (with its icon) while the files table has focus and
+    ///     <see cref="SelectionGutter"/> is set, so the name can show on its own colour with contrasting text. The gutter and
+    ///     the rest of the column are not drawn with it. Defaults to <see langword="null"/>, which draws the selected name
+    ///     as <see cref="SelectionGutter"/> says: in its own colours, bold.
+    /// </summary>
+    /// <remarks>Set before the dialog is shown.</remarks>
+    public Attribute? SelectedFilenameAttribute { get; set; }
 
     /// <summary>
     ///     Gets or sets the class that is responsible for determining which color to use to represent files and
@@ -148,8 +167,9 @@ public class FileDialogStyle
     ///     colours) and bold. Defaults to <see langword="false"/>.
     /// </summary>
     /// <remarks>
-    ///     The gutter mark is painted over the blank gutter cells after the table is drawn, while the table has focus it
-    ///     uses the selection colours. Set before the dialog is shown.
+    ///     The gutter mark is painted over the blank gutter cells after the table is drawn, in the normal colours of the
+    ///     row (on the stripe, when there is one), whether or not the table has focus. Set before the dialog is shown.
+    ///     See <see cref="SelectedFilenameAttribute"/> for the selected name.
     /// </remarks>
     public bool SelectionGutter { get; set; }
 

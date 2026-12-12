@@ -201,7 +201,7 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
         _tableView.CollectionNavigator = new FileDialogCollectionNavigator (this, _tableView);
         _tableView.KeyBindings.ReplaceCommands (Key.Space, Command.Toggle);
         _tableView.MouseEvent += TableViewOnMouseEvent;
-        _tableView.DrawComplete += (_, _) => PaintSelectionGutter ();
+        _tableView.DrawComplete += (_, _) => PaintSelectedRow ();
         _tableView.ViewportSettings |= ViewportSettingsFlags.HasScrollBars;
 
         Style.TableStyle = _tableView.Style;
