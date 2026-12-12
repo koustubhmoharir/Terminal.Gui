@@ -19,7 +19,7 @@ internal class FileDialogState
     /// <summary>
     ///     Constructor for subclasses that manage their own Children population (e.g. <see cref="FileDialog.SearchState"/>).
     /// </summary>
-    protected FileDialogState (IDirectoryInfo dir, FileDialog parent, bool skipInitialEnumeration)
+    internal FileDialogState (IDirectoryInfo dir, FileDialog parent, bool skipInitialEnumeration)
     {
         Parent = parent;
         Directory = dir;
@@ -33,7 +33,7 @@ internal class FileDialogState
     public IDirectoryInfo Directory { get; }
 
     /// <summary>Gets what was entered in the path text box of the dialog when the state was active.</summary>
-    public string Path { get; }
+    public string Path { get; internal set; }
 
     protected IEnumerable<FileSystemInfoStats> GetChildren (IDirectoryInfo dir)
     {

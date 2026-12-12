@@ -7,6 +7,17 @@ internal class FileDialogHistory (FileDialog dlg)
     private readonly Stack<FileDialogState> _back = new ();
     private readonly Stack<FileDialogState> _forward = new ();
 
+    internal IReadOnlyList<FileDialogHistoryEntry> CaptureBack () => _back.Select (s => new FileDialogHistoryEntry (s.Directory.FullName, s.Path)).ToArray ();
+    internal IReadOnlyList<FileDialogHistoryEntry> CaptureForward () => _forward.Select (s => new FileDialogHistoryEntry (s.Directory.FullName, s.Path)).ToArray ();
+
+    internal void Restore (IReadOnlyList<FileDialogHistoryEntry> back, IReadOnlyList<FileDialogHistoryEntry> forward, Func<FileDialogHistoryEntry, FileDialogState> create)
+    {
+        _back.Clear ();
+        _forward.Clear ();
+        foreach (FileDialogHistoryEntry item in back.Reverse ()) _back.Push (create (item));
+        foreach (FileDialogHistoryEntry item in forward.Reverse ()) _forward.Push (create (item));
+    }
+
     public bool Back ()
     {
         IDirectoryInfo? goTo = null;

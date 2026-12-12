@@ -32,11 +32,11 @@ public partial class FileDialog
             return;
         }
 
-        PopoverMenu contextMenu = new ([
-                                           new MenuItem (Strings.fdCtxNew, string.Empty, New),
-                                           new MenuItem (Strings.fdCtxRename, string.Empty, () => Rename (App)),
-                                           new MenuItem (Strings.fdCtxDelete, string.Empty, Delete)
-                                       ]);
+        List<MenuItem> items = [new MenuItem (Strings.fdCtxNew, string.Empty, New),
+                                new MenuItem (Strings.fdCtxRename, string.Empty, () => Rename (App)),
+                                new MenuItem (Strings.fdCtxDelete, string.Empty, Delete)];
+        items.AddRange (BrowserMenuItems.Select (create => create ()));
+        PopoverMenu contextMenu = new (items);
 
         // Registering with the PopoverManager will ensure that the context menu is closed when the view is no longer focused
         // and the context menu is disposed when it is closed.
@@ -288,11 +288,11 @@ public partial class FileDialog
             return;
         }
 
-        PopoverMenu contextMenu = new ([
-                                           new MenuItem (Strings.fdCtxNew, string.Empty, New),
-                                           new MenuItem (Strings.fdCtxRename, string.Empty, () => Rename (App)),
-                                           new MenuItem (Strings.fdCtxDelete, string.Empty, Delete)
-                                       ]);
+        List<MenuItem> items = [new MenuItem (Strings.fdCtxNew, string.Empty, New),
+                                new MenuItem (Strings.fdCtxRename, string.Empty, () => Rename (App)),
+                                new MenuItem (Strings.fdCtxDelete, string.Empty, Delete)];
+        items.AddRange (BrowserMenuItems.Select (create => create ()));
+        PopoverMenu contextMenu = new (items);
 
         _tableView.SetSelection (clickedCell.Value.X, clickedCell.Value.Y, false);
 

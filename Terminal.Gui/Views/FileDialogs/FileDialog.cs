@@ -365,6 +365,14 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
 
         _tbPath.SelectAll ();
 
+        if (_pendingBrowserState is { } browserState)
+        {
+            _pendingBrowserState = null;
+            ApplyBrowserState (browserState);
+        }
+
+        if (InitialRevealPath is { } revealPath) RevealBrowserFile (revealPath);
+
         if (string.IsNullOrEmpty (Title))
         {
             Title = GetDefaultTitle ();
@@ -703,7 +711,7 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
                     UpdateChildrenToFound ();
                 }
 
-                Parent.App?.Invoke (_ => { Parent._spinnerView.Visible = false; });
+                Parent.App?.Invoke (_ => { if (!Parent._disposed && ReferenceEquals (Parent.State, this)) Parent._spinnerView.Visible = false; });
             }
         }
 
@@ -716,10 +724,16 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
 
             Parent.App?.Invoke (_ =>
                                 {
+                                    if (Parent._disposed || _cancel || !ReferenceEquals (Parent.State, this)) return;
                                     Parent._tbPath.Autocomplete?.GenerateSuggestions (new AutocompleteFilepathContext (Parent._tbPath.Text,
                                                                                           Parent._tbPath.InsertionPoint,
                                                                                           this));
                                     Parent.WriteStateToTableView ();
+                                    if (Parent._pendingSearchSelection is { } selection)
+                                    {
+                                        Parent.ApplySelection (selection.Name, selection.Index, selection.ViewportY);
+                                        if (_finished) Parent._pendingSearchSelection = null;
+                                    }
                                     Parent._spinnerView.AutoSpin = true;
                                     Parent._spinnerView.Visible = true;
                                     Parent._spinnerView.SetNeedsDraw ();
