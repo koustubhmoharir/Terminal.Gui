@@ -46,6 +46,7 @@ internal sealed partial class WindowsVTOutputHelper : IDisposable
     #endregion
 
     private uint _originalConsoleMode;
+    private bool _hasOriginalMode;
     private bool _disposed;
 
     internal delegate bool WriteFileDelegate (ReadOnlySpan<byte> bytes, out uint written, out int error);
@@ -100,33 +101,20 @@ internal sealed partial class WindowsVTOutputHelper : IDisposable
                 return false;
             }
 
-            if (!GetConsoleMode (OutputHandle, out _originalConsoleMode))
+            if (!_hasOriginalMode && !GetConsoleMode (OutputHandle, out _originalConsoleMode))
             {
                 Logging.Warning ("Failed to get Windows console mode.");
 
                 return false;
             }
 
-            uint newMode = _originalConsoleMode;
-
-            if ((newMode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) == 0)
+            _hasOriginalMode = true;
+            uint newMode = _originalConsoleMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING | ENABLE_PROCESSED_OUTPUT;
+            if (!SetConsoleMode (OutputHandle, newMode) || !GetConsoleMode (OutputHandle, out uint actualMode) || actualMode != newMode)
             {
-                newMode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING;
-
-                if (!SetConsoleMode (OutputHandle, newMode))
-                {
-                    throw new ApplicationException ($"Failed to set output console mode, error code: {GetLastError ()}.");
-                }
-            }
-
-            if ((newMode & ENABLE_PROCESSED_OUTPUT) == 0)
-            {
-                newMode |= ENABLE_PROCESSED_OUTPUT;
-
-                if (!SetConsoleMode (OutputHandle, newMode))
-                {
-                    throw new ApplicationException ($"Failed to set output console mode, error code: {GetLastError ()}.");
-                }
+                uint error = GetLastError ();
+                SetConsoleMode (OutputHandle, _originalConsoleMode);
+                throw new ApplicationException ($"Failed to set output console mode, error code: {error}.");
             }
 
             IsEnabled = true;
@@ -140,6 +128,25 @@ internal sealed partial class WindowsVTOutputHelper : IDisposable
             Logging.Warning ($"Failed to enable Windows VTS mode: {ex.Message}");
 
             return false;
+        }
+    }
+
+    internal void Release ()
+    {
+        if (!IsEnabled || !SetConsoleMode (OutputHandle, _originalConsoleMode)
+            || !GetConsoleMode (OutputHandle, out uint mode) || mode != _originalConsoleMode)
+        {
+            throw new IOException ("Could not restore Windows console output mode.");
+        }
+        IsEnabled = false;
+    }
+
+    internal void Reacquire ()
+    {
+        IsEnabled = false;
+        if (!TryEnable ())
+        {
+            throw new IOException ("Could not restore Windows VT output mode.");
         }
     }
 

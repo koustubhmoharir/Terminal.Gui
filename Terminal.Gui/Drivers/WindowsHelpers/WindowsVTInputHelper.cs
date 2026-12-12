@@ -72,6 +72,8 @@ internal sealed class WindowsVTInputHelper : IDisposable
     private const uint ENABLE_EXTENDED_FLAGS = 0x0080;
 
     private uint _originalConsoleMode;
+    private bool _hasOriginalMode;
+    private bool _mouseDisabled;
     private bool _disposed;
 
     /// <summary>
@@ -116,20 +118,24 @@ internal sealed class WindowsVTInputHelper : IDisposable
                 return false;
             }
 
-            if (!GetConsoleMode (InputHandle, out _originalConsoleMode))
+            if (!_hasOriginalMode && !GetConsoleMode (InputHandle, out _originalConsoleMode))
             {
                 Logging.Warning ($"{nameof (WindowsVTInputHelper)}: Failed to get Windows console mode.");
 
                 return false;
             }
 
+            _hasOriginalMode = true;
+            _mouseDisabled = isMouseDisabled;
+
             // Keep raw keyboard input while allowing native selection when mouse reporting is disabled.
             uint newMode = _originalConsoleMode | ENABLE_VIRTUAL_TERMINAL_INPUT;
             newMode &= ~(ENABLE_PROCESSED_INPUT | ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT);
             newMode = GetMouseMode (newMode, isMouseDisabled);
 
-            if (!SetConsoleMode (InputHandle, newMode))
+            if (!SetConsoleMode (InputHandle, newMode) || !GetConsoleMode (InputHandle, out uint actualMode) || actualMode != newMode)
             {
+                SetConsoleMode (InputHandle, _originalConsoleMode);
                 Logging.Warning ($"{nameof (WindowsVTInputHelper)}: Failed to set Windows VTS console mode.");
 
                 return false;
@@ -167,6 +173,26 @@ internal sealed class WindowsVTInputHelper : IDisposable
         {
             throw new System.ComponentModel.Win32Exception (Marshal.GetLastWin32Error (), "Failed to change Windows console mouse mode.");
         }
+        _mouseDisabled = disabled;
+    }
+
+    internal void Reacquire ()
+    {
+        IsEnabled = false;
+        if (!TryEnable (_mouseDisabled))
+        {
+            throw new IOException ("Could not restore Windows VT input mode.");
+        }
+    }
+
+    internal void Release ()
+    {
+        if (!IsEnabled || !SetConsoleMode (InputHandle, _originalConsoleMode)
+            || !GetConsoleMode (InputHandle, out uint mode) || mode != _originalConsoleMode)
+        {
+            throw new IOException ("Could not restore Windows console input mode.");
+        }
+        IsEnabled = false;
     }
 
     /// <summary>

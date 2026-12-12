@@ -157,14 +157,24 @@ public class AnsiInput : InputImpl<char>, ITestableInput<char>
         }
     }
 
-    // Handoff is currently supported only for a real Unix ANSI terminal.
-    internal bool CanReleaseTerminal => _platform == AnsiPlatform.UnixRaw && _unixRawMode is { IsRawModeEnabled: true };
+    internal bool CanReleaseTerminal => (_platform == AnsiPlatform.UnixRaw && _unixRawMode is { IsRawModeEnabled: true })
+                                        || (_platform == AnsiPlatform.WindowsVT && _windowsVTInput is { IsEnabled: true });
+
+    internal void WakePendingRead ()
+    {
+        if (_platform == AnsiPlatform.WindowsVT) { WindowsVTInputHelper.WakePendingRead (); }
+    }
 
     internal void ReleaseTerminal ()
     {
         if (!CanReleaseTerminal)
         {
             throw new InvalidOperationException ("Terminal input cannot be released on this driver.");
+        }
+        if (_platform == AnsiPlatform.WindowsVT)
+        {
+            _windowsVTInput!.Release ();
+            return;
         }
         _unixRawMode!.Restore ();
         if (_unixRawMode.IsRawModeEnabled)
@@ -175,6 +185,11 @@ public class AnsiInput : InputImpl<char>, ITestableInput<char>
 
     internal void ReacquireTerminal ()
     {
+        if (_platform == AnsiPlatform.WindowsVT)
+        {
+            _windowsVTInput!.Reacquire ();
+            return;
+        }
         if (_unixRawMode is null || !_unixRawMode.TryEnable ())
         {
             throw new IOException ("Could not restore terminal raw input mode.");

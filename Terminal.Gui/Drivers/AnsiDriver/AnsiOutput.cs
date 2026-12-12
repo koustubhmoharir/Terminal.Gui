@@ -182,7 +182,7 @@ public partial class AnsiOutput : OutputBase, IOutput, IInlineOutput
         Write (EscSeqUtils.CSI_EnableBracketedPaste);
     }
 
-    internal bool CanReleaseTerminal => _platform == AnsiPlatform.UnixRaw && AppModel == AppModel.FullScreen && _unixWriter is null;
+    internal bool CanReleaseTerminal => (_platform == AnsiPlatform.UnixRaw && _unixWriter is null || _platform == AnsiPlatform.WindowsVT && _windowsVTOutput is { IsEnabled: true }) && AppModel == AppModel.FullScreen;
 
     internal void ReleaseTerminal (bool kittyEnabled)
     {
@@ -199,10 +199,12 @@ public partial class AnsiOutput : OutputBase, IOutput, IInlineOutput
         Write (EscSeqUtils.CSI_ResetAttributes);
         Write (EscSeqUtils.CSI_RestoreCursorAndRestoreAltBufferWithBackscroll);
         Write (EscSeqUtils.CSI_ShowCursor);
+        _windowsVTOutput?.Release ();
     }
 
     internal void ReacquireTerminal (bool kittyEnabled)
     {
+        _windowsVTOutput?.Reacquire ();
         InitializeTerminal ();
         if (kittyEnabled)
         {

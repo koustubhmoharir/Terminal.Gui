@@ -193,16 +193,33 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
                 || _output is not AnsiOutput output || !output.CanReleaseTerminal
                 || Console.IsInputRedirected || Console.IsOutputRedirected)
             {
-                throw new NotSupportedException ("Terminal handoff requires an attached fullscreen Unix ANSI driver.");
+                throw new NotSupportedException ("Terminal handoff requires an attached fullscreen ANSI driver.");
             }
 
             _terminalReleased = true;
             _inputCancellationTokenSource.Cancel ();
-            // Unix input polls without blocking. Never grant ownership until it has exited.
-            try
+            // Wake repeatedly: cancellation can race the transition into ReadConsoleW.
+            Task reader = _inputTask ?? throw new InvalidOperationException ("Input reader was not started.");
+            long deadline = Environment.TickCount64 + 2000;
+            while (!reader.IsCompleted && Environment.TickCount64 < deadline)
             {
-                (_inputTask ?? throw new InvalidOperationException ("Input reader was not started.")).GetAwaiter ().GetResult ();
+                input.WakePendingRead ();
+                ((IAsyncResult)reader).AsyncWaitHandle.WaitOne (20);
             }
+            if (!reader.IsCompleted)
+            {
+                // Never start a second reader while the first may still own the console.
+                // Once it exits, resume the original UI; no terminal modes were changed.
+                _ = reader.ContinueWith (_ =>
+                {
+                    lock (_oLockInitialization)
+                    {
+                        if (!_stopCalled) { RestartTerminalInput (); }
+                    }
+                }, TaskScheduler.Default);
+                throw new IOException ("The terminal input reader did not stop; handoff was refused.");
+            }
+            try { reader.GetAwaiter ().GetResult (); }
             catch
             {
                 RestartTerminalInput ();
@@ -217,7 +234,11 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
             }
             catch
             {
-                try { input.ReacquireTerminal (); output.ReacquireTerminal (kitty); }
+                try
+                {
+                    try { output.ReacquireTerminal (kitty); }
+                    finally { input.ReacquireTerminal (); }
+                }
                 finally { RestartTerminalInput (); }
                 throw;
             }
@@ -227,9 +248,18 @@ internal class MainLoopCoordinator<TInputRecord> : IMainLoopCoordinator, IInline
                 {
                     try
                     {
-                        input.ReacquireTerminal ();
-                        output.ReacquireTerminal (kitty);
-                        if (UnixIOHelper.TryGetTerminalSize (out Size size))
+                        try { output.ReacquireTerminal (kitty); }
+                        finally { input.ReacquireTerminal (); }
+                        if (OperatingSystem.IsWindows ())
+                        {
+                            try
+                            {
+                                int width = Console.WindowWidth, height = Console.WindowHeight;
+                                if (width > 0 && height > 0) { _driver?.SetScreenSize (width, height); }
+                            }
+                            catch (IOException) { }
+                        }
+                        else if (UnixIOHelper.TryGetTerminalSize (out Size size))
                         {
                             _driver?.SetScreenSize (size.Width, size.Height);
                         }
