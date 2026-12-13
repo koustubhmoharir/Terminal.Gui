@@ -352,10 +352,10 @@ internal abstract class AnsiResponseParserBase (IHeld heldContent, ITimeProvider
 
                 if (pattern != null)
                 {
-                    // BUGBUG: We are on the UI thread. This will 'block' as whatever handles the event does its work.
-                    // BUGBUG: Thus, we should be calling ResetState first, to clear held content before raising event.
+                    // We are on the UI thread, and whatever handles the event may run a nested loop (a modal dialog).
+                    // Reset first, or that loop finds the same content still held and raises the key a second time.
+                    ResetState ();
                     RaiseKeyboardEvent (pattern, cur);
-                    _heldContent.ClearHeld ();
 
                     return;
                 }

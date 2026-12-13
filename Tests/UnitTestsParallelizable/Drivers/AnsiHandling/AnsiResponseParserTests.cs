@@ -732,6 +732,30 @@ public class AnsiResponseParserTests (ITestOutputHelper output)
         Assert.Equal (expectedRelease, _parser2.ProcessInput (c2.ToString ()));
     }
 
+    // A handler that opens a modal dialog runs a nested loop, which releases stale held content itself.
+    [Theory]
+    [InlineData ("\u001bc")]
+    public void Release_Raises_A_Held_Key_Once_When_Its_Handler_Releases_Again (string input)
+    {
+        AnsiResponseParser parser = new (new SystemTimeProvider ()) { HandleKeyboard = true };
+        List<Key> keys = [];
+
+        parser.Keyboard += (_, key) =>
+                           {
+                               keys.Add (key);
+
+                               if (keys.Count < 3)
+                               {
+                                   Assert.True (string.IsNullOrEmpty (parser.Release ()));
+                               }
+                           };
+        parser.ProcessInput (input);
+
+        Assert.True (string.IsNullOrEmpty (parser.Release ()));
+        Assert.Single (keys);
+        Assert.Equal (AnsiResponseParserState.Normal, parser.State);
+    }
+
     private string BatchToString (IEnumerable<Tuple<char, int>> processInput) => new (processInput.Select (a => a.Item1).ToArray ());
 
     private Tuple<char, int> [] NextChar (string ansiStream, ref int i) => StringToBatch (ansiStream [i++].ToString ());
