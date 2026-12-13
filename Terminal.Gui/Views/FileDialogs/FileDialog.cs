@@ -365,14 +365,6 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
 
         _tbPath.SelectAll ();
 
-        if (_pendingBrowserState is { } browserState)
-        {
-            _pendingBrowserState = null;
-            ApplyBrowserState (browserState);
-        }
-
-        if (InitialRevealPath is { } revealPath) RevealBrowserFile (revealPath);
-
         if (string.IsNullOrEmpty (Title))
         {
             Title = GetDefaultTitle ();
@@ -729,11 +721,6 @@ public partial class FileDialog : Dialog<IReadOnlyList<string>?>, IDesignable
                                                                                           Parent._tbPath.InsertionPoint,
                                                                                           this));
                                     Parent.WriteStateToTableView ();
-                                    if (Parent._pendingSearchSelection is { } selection)
-                                    {
-                                        Parent.ApplySelection (selection.Name, selection.Index, selection.ViewportY);
-                                        if (_finished) Parent._pendingSearchSelection = null;
-                                    }
                                     Parent._spinnerView.AutoSpin = true;
                                     Parent._spinnerView.Visible = true;
                                     Parent._spinnerView.SetNeedsDraw ();

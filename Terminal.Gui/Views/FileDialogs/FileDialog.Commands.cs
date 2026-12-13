@@ -118,8 +118,6 @@ public partial class FileDialog
             return;
         }
 
-        if (focused.Any (f => f is { } && RejectFileOperation ("delete", f.FullName))) return;
-
         if (FileOperationsHandler.Delete (App, focused!))
         {
             RefreshState ();
@@ -306,8 +304,6 @@ public partial class FileDialog
         {
             return;
         }
-
-        if (RejectFileOperation ("rename", toRename.Single ()!.FullName)) return;
 
         IFileSystemInfo? newNamed = FileOperationsHandler.Rename (app, _fileSystem!, toRename.Single ()!);
 
