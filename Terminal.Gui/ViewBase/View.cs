@@ -363,7 +363,7 @@ public partial class View : IDisposable, ISupportInitializeNotification
                 bev.Enabled = field;
             }
 
-            foreach (View view in InternalSubViews)
+            foreach (View view in InternalSubViews.Snapshot ())
             {
                 view.Enabled = Enabled;
             }

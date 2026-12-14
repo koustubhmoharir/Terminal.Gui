@@ -251,4 +251,26 @@ public class EnabledTests : TestsAllViews
         Assert.Equal (subViewSubView2, subView.Focused);
         Assert.True (subViewSubView2.HasFocus);
     }
+
+    [Fact]
+    public void Enabled_True_Enables_Every_SubView_When_Focusing_One_Reorders_Them ()
+    {
+        // An overlapped SubView that gets the focus moves to the end of its SuperView's SubViews, while the SuperView is enabling them.
+        var top = new View { Id = "top", CanFocus = true };
+        var container = new View { Id = "container", CanFocus = true };
+        var first = new View { Id = "first", CanFocus = true, Arrangement = ViewArrangement.Overlapped };
+        var second = new View { Id = "second", CanFocus = true, Arrangement = ViewArrangement.Overlapped };
+        container.Add (first, second);
+        top.Add (container);
+        top.SetFocus ();
+
+        container.Enabled = false;
+        Assert.False (first.Enabled);
+        Assert.False (second.Enabled);
+
+        container.Enabled = true;
+
+        Assert.True (first.Enabled);
+        Assert.True (second.Enabled);
+    }
 }
