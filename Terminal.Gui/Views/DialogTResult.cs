@@ -126,6 +126,7 @@ public class Dialog<TResult> : Runnable<TResult>, IDesignable
     {
         base.EndInit ();
         UpdateSizes ();
+        Dialog.InitializedHook?.Invoke (this);
     }
 
     /// <inheritdoc/>

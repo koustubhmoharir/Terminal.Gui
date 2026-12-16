@@ -82,6 +82,17 @@ public class Dialog : Dialog<int>
     public static ShadowStyles DefaultShadow => DialogSettings.Current.DefaultShadow;
 
     /// <summary>
+    ///     Called with every dialog (any <see cref="Dialog{TResult}"/>) when it is initialized, which is when it is first run.
+    ///     An application sets it to check its dialogs, for example that each one has the keyboard navigation the application
+    ///     expects. <see langword="null"/> (the default) does nothing.
+    /// </summary>
+    /// <remarks>
+    ///     This is a static on the non-generic <see cref="Dialog"/>, because a static on the generic <see cref="Dialog{TResult}"/>
+    ///     would be a separate property for each result type.
+    /// </remarks>
+    public static Action<View>? InitializedHook { get; set; }
+
+    /// <summary>
     ///     Helper property that gets whether the dialog was canceled (Result is <see langword="null"/> or 1).
     /// </summary>
     /// <remarks>
