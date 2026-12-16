@@ -6,6 +6,12 @@ namespace Terminal.Gui.Views;
 public partial class FileDialog
 {
     /// <summary>
+    ///     Whether an accept or a cancel stops the dialog, through <see cref="Runnable.RequestStop"/>. By default only a modal dialog stops;
+    ///     a subclass that is shown another way (for example hosted in a view instead of run) overrides it.
+    /// </summary>
+    protected virtual bool StopsOnFinish => IsModal;
+
+    /// <summary>
     ///     Returns true if there are no <see cref="AllowedTypes"/> or one of them agrees that <paramref name="file"/>
     ///     <see cref="IAllowedType.IsAllowed(string)"/>.
     /// </summary>
@@ -25,9 +31,9 @@ public partial class FileDialog
             // Explicitly clear Result so Canceled == true even if the dialog was previously accepted
             Result = null;
 
-            if (IsModal)
+            if (StopsOnFinish)
             {
-                App?.RequestStop ();
+                RequestStop ();
             }
 
             return true;
@@ -153,12 +159,12 @@ public partial class FileDialog
             Result = string.IsNullOrWhiteSpace (Path) ? new List<string> ().AsReadOnly () : new List<string> { Path }.AsReadOnly ();
         }
 
-        if (!IsModal)
+        if (!StopsOnFinish)
         {
             return false;
         }
 
-        App?.RequestStop ();
+        RequestStop ();
 
         return true;
     }
