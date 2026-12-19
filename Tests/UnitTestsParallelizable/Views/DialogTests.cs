@@ -62,6 +62,28 @@ public partial class DialogTests (ITestOutputHelper output) : TestDriverBase
     }
 
     [Fact]
+    public void DefaultButtonIndex_Selects_Button_And_Can_Restore_Default ()
+    {
+        using Dialog dialog = new () { DefaultButtonIndex = 0 };
+        Button first = new () { Title = "First" };
+        Button second = new () { Title = "Second" };
+        dialog.Buttons = [first, second];
+        Assert.True (first.IsDefault);
+        Assert.False (second.IsDefault);
+        Assert.Same (first, dialog.DefaultAcceptView);
+        Assert.Equal ([first, second], dialog.Buttons);
+
+        dialog.DefaultButtonIndex = 1;
+        Assert.False (first.IsDefault);
+        Assert.True (second.IsDefault);
+        Assert.Same (second, dialog.DefaultAcceptView);
+
+        dialog.DefaultButtonIndex = null;
+        Assert.True (second.IsDefault);
+        Assert.Throws<ArgumentOutOfRangeException> (() => dialog.DefaultButtonIndex = -1);
+    }
+
+    [Fact]
     public void AddButton_Sets_Button_Position ()
     {
         Dialog dialog = new ();
@@ -322,6 +344,29 @@ public partial class DialogTests (ITestOutputHelper output) : TestDriverBase
             // Just in case
             app.Iteration -= AppOnIteration;
             Assert.True (dialog.StopRequested);
+        }
+    }
+
+    [Fact]
+    public void DefaultButtonIndex_Focuses_And_Enter_Selects_Indexed_Button ()
+    {
+        using IApplication app = Application.Create ();
+        app.Init (DriverRegistry.Names.ANSI);
+        using Dialog dialog = new () { DefaultButtonIndex = 0 };
+        Button first = new () { Text = "First" };
+        Button second = new () { Text = "Second" };
+        dialog.AddButton (first);
+        dialog.AddButton (second);
+        app.Iteration += OnIteration;
+        app.Run (dialog);
+        Assert.Equal (0, dialog.Result);
+
+        void OnIteration (object? sender, EventArgs<IApplication?> e)
+        {
+            app.Iteration -= OnIteration;
+            Assert.True (first.HasFocus);
+            app.Keyboard.RaiseKeyDownEvent (Key.Enter);
+            app.RequestStop ();
         }
     }
 

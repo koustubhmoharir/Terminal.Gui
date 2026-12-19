@@ -130,6 +130,17 @@ public class Dialog<TResult> : Runnable<TResult>, IDesignable
     }
 
     /// <inheritdoc/>
+    protected override void OnIsModalChanged (bool newIsModal)
+    {
+        base.OnIsModalChanged (newIsModal);
+
+        if (newIsModal && DefaultButtonIndex.HasValue && MostFocused is Button focused && _buttons.Contains (focused))
+        {
+            DefaultAcceptView?.SetFocus ();
+        }
+    }
+
+    /// <inheritdoc/>
     protected override void OnSubViewLayout (LayoutEventArgs args)
     {
         UpdateSizes ();
@@ -224,6 +235,46 @@ public class Dialog<TResult> : Runnable<TResult>, IDesignable
 
     private Size _minimumButtonsSize;
 
+    private int? _defaultButtonIndex;
+
+    /// <summary>
+    ///     Gets or sets the zero-based index of the default button. A null value selects the last added button.
+    ///     An index beyond the current button count selects the last button until that index is added.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The index is negative.</exception>
+    public int? DefaultButtonIndex
+    {
+        get => _defaultButtonIndex;
+        set
+        {
+            if (value < 0)
+            {
+                throw new ArgumentOutOfRangeException (nameof (value));
+            }
+
+            _defaultButtonIndex = value;
+            UpdateDefaultButton ();
+        }
+    }
+
+    private void UpdateDefaultButton ()
+    {
+        if (_buttons.Count == 0)
+        {
+            DefaultAcceptView = null;
+            return;
+        }
+
+        int index = _defaultButtonIndex is int selected && selected < _buttons.Count ? selected : _buttons.Count - 1;
+        foreach (Button button in _buttons)
+        {
+            button.IsDefault = false;
+        }
+
+        DefaultAcceptView = _buttons [index];
+        _buttons [index].IsDefault = true;
+    }
+
     /// <summary>
     ///     Adds a <see cref="Button"/> to the bottom of the dialog and to the <see cref="Buttons"/> collection.
     /// </summary>
@@ -245,16 +296,7 @@ public class Dialog<TResult> : Runnable<TResult>, IDesignable
 
         _buttons.Add (dialogButton);
 
-        foreach (Button button in _buttons)
-        {
-            button.IsDefault = false;
-
-            //button.Accepting -= OnDialogButtonOnAccepting;
-            //button.Accepting += OnDialogButtonOnAccepting;
-        }
-
-        DefaultAcceptView = dialogButton;
-        dialogButton.IsDefault = true;
+        UpdateDefaultButton ();
 
         // A button's shadow changes the gap it needs, so the minimum size follows it
         dialogButton.ShadowStyleChanged += (_, _) =>
