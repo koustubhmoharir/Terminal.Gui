@@ -563,6 +563,7 @@ public partial class AnsiOutput : OutputBase, IOutput, IInlineOutput
             if (!cursor.IsVisible)
             {
                 Write (EscSeqUtils.CSI_HideCursor);
+                SetCursorPositionImpl (cursor.Position?.X ?? 0, cursor.Position?.Y ?? 0);
             }
             else
             {
@@ -571,9 +572,9 @@ public partial class AnsiOutput : OutputBase, IOutput, IInlineOutput
                     Write (EscSeqUtils.CSI_SetCursorStyle (cursor.Style));
                 }
 
+                SetCursorPositionImpl (cursor.Position?.X ?? 0, cursor.Position?.Y ?? 0);
                 Write (EscSeqUtils.CSI_ShowCursor);
             }
-            SetCursorPositionImpl (cursor.Position?.X ?? 0, cursor.Position?.Y ?? 0);
             _currentCursor = cursor;
             CursorApplied = true;
         }

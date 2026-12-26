@@ -174,6 +174,7 @@ public class NetOutput : OutputBase, IOutput
             if (!cursor.IsVisible)
             {
                 Write (EscSeqUtils.CSI_HideCursor);
+                SetCursorPositionImpl (cursor.Position?.X ?? 0, cursor.Position?.Y ?? 0);
             }
             else
             {
@@ -182,10 +183,10 @@ public class NetOutput : OutputBase, IOutput
                     Write (EscSeqUtils.CSI_SetCursorStyle (cursor.Style));
                 }
 
+                SetCursorPositionImpl (cursor.Position?.X ?? 0, cursor.Position?.Y ?? 0);
                 Write (EscSeqUtils.CSI_ShowCursor);
             }
 
-            SetCursorPositionImpl (cursor.Position?.X ?? 0, cursor.Position?.Y ?? 0);
             _currentCursor = cursor;
             CursorApplied = true;
         }
