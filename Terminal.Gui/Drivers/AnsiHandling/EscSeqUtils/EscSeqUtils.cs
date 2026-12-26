@@ -797,6 +797,7 @@ public static class EscSeqUtils
     /// <param name="output"><see cref="StringBuilder"/> to add escape sequence to.</param>
     /// <param name="prev">Previous <see cref="TextStyle"/> to change away from.</param>
     /// <param name="next">Next <see cref="TextStyle"/> to change to.</param>
+    /// <param name="supportsDoubleUnderline">Whether the terminal supports SGR 4:2.</param>
     /// <remarks>
     ///     <para>
     ///         Unlike colors, most text styling options are not mutually exclusive with each other, and can be applied
@@ -808,7 +809,7 @@ public static class EscSeqUtils
     ///         necessary to apply exactly the next style.
     ///     </para>
     /// </remarks>
-    internal static void CSI_AppendTextStyleChange (StringBuilder output, TextStyle prev, TextStyle next)
+    internal static void CSI_AppendTextStyleChange (StringBuilder output, TextStyle prev, TextStyle next, bool supportsDoubleUnderline = false)
     {
         // Do nothing if styles are the same, as no changes are necessary.
         if (prev == next)
@@ -816,7 +817,12 @@ public static class EscSeqUtils
             return;
         }
 
-        List<int> sgr = ComputeTextStyleSgrCodes (prev, next);
+        List<string> sgr = ComputeTextStyleSgrCodes (prev, next, supportsDoubleUnderline);
+
+        if (sgr.Count == 0)
+        {
+            return;
+        }
 
         output.Append ("\x1b[");
         output.Append (string.Join (';', sgr));
@@ -827,23 +833,23 @@ public static class EscSeqUtils
     ///     Builds the SGR escape sequence for a text style change as a string (ASCII).
     ///     Used by Utf8Buffer-based output path.
     /// </summary>
-    internal static string CSI_BuildTextStyleChange (TextStyle prev, TextStyle next)
+    internal static string CSI_BuildTextStyleChange (TextStyle prev, TextStyle next, bool supportsDoubleUnderline = false)
     {
         if (prev == next)
         {
             return string.Empty;
         }
 
-        List<int> sgr = ComputeTextStyleSgrCodes (prev, next);
+        List<string> sgr = ComputeTextStyleSgrCodes (prev, next, supportsDoubleUnderline);
 
-        return $"\x1b[{string.Join (';', sgr)}m";
+        return sgr.Count == 0 ? string.Empty : $"\x1b[{string.Join (';', sgr)}m";
     }
 
     /// <summary>
     ///     Computes the SGR parameter codes for a text style change.
     ///     Shared by <see cref="CSI_AppendTextStyleChange"/> and <see cref="CSI_BuildTextStyleChange"/>.
     /// </summary>
-    private static List<int> ComputeTextStyleSgrCodes (TextStyle prev, TextStyle next)
+    private static List<string> ComputeTextStyleSgrCodes (TextStyle prev, TextStyle next, bool supportsDoubleUnderline)
     {
         // Bitwise operations to determine flag changes. A ^ B are the flags different between two flag sets. These different flags that exist in the next flag
         // set (diff & next) are the ones that were enabled in the switch, those that exist in the previous flag set (diff & prev) are the ones that were
@@ -853,7 +859,7 @@ public static class EscSeqUtils
         TextStyle disabled = diff & prev;
 
         // List of escape codes to apply.
-        List<int> sgr = new ();
+        List<string> sgr = new ();
 
         if (disabled != TextStyle.None)
         {
@@ -862,47 +868,42 @@ public static class EscSeqUtils
             // prev & next, as this is the set of flags both have.
             if (disabled.HasFlag (TextStyle.Bold))
             {
-                sgr.Add (22);
+                sgr.Add ("22");
 
                 if ((prev & next).HasFlag (TextStyle.Faint))
                 {
-                    sgr.Add (2);
+                    sgr.Add ("2");
                 }
             }
 
             if (disabled.HasFlag (TextStyle.Faint))
             {
-                sgr.Add (22);
+                sgr.Add ("22");
 
                 if ((prev & next).HasFlag (TextStyle.Bold))
                 {
-                    sgr.Add (1);
+                    sgr.Add ("1");
                 }
             }
 
             if (disabled.HasFlag (TextStyle.Italic))
             {
-                sgr.Add (23);
-            }
-
-            if (disabled.HasFlag (TextStyle.Underline))
-            {
-                sgr.Add (24);
+                sgr.Add ("23");
             }
 
             if (disabled.HasFlag (TextStyle.Blink))
             {
-                sgr.Add (25);
+                sgr.Add ("25");
             }
 
             if (disabled.HasFlag (TextStyle.Reverse))
             {
-                sgr.Add (27);
+                sgr.Add ("27");
             }
 
             if (disabled.HasFlag (TextStyle.Strikethrough))
             {
-                sgr.Add (29);
+                sgr.Add ("29");
             }
         }
 
@@ -910,41 +911,69 @@ public static class EscSeqUtils
         {
             if (enabled.HasFlag (TextStyle.Bold))
             {
-                sgr.Add (1);
+                sgr.Add ("1");
             }
 
             if (enabled.HasFlag (TextStyle.Faint))
             {
-                sgr.Add (2);
+                sgr.Add ("2");
             }
 
             if (enabled.HasFlag (TextStyle.Italic))
             {
-                sgr.Add (3);
-            }
-
-            if (enabled.HasFlag (TextStyle.Underline))
-            {
-                sgr.Add (4);
+                sgr.Add ("3");
             }
 
             if (enabled.HasFlag (TextStyle.Blink))
             {
-                sgr.Add (5);
+                sgr.Add ("5");
             }
 
             if (enabled.HasFlag (TextStyle.Reverse))
             {
-                sgr.Add (7);
+                sgr.Add ("7");
             }
 
             if (enabled.HasFlag (TextStyle.Strikethrough))
             {
-                sgr.Add (9);
+                sgr.Add ("9");
             }
         }
 
+        int prevUnderline = GetUnderlineKind (prev, supportsDoubleUnderline);
+        int nextUnderline = GetUnderlineKind (next, supportsDoubleUnderline);
+
+        if (prevUnderline != nextUnderline)
+        {
+            sgr.Add (nextUnderline switch { 0 => "24", 2 => "4:2", _ => "4" });
+        }
+
         return sgr;
+    }
+
+    private static int GetUnderlineKind (TextStyle style, bool supportsDoubleUnderline)
+    {
+        if (style.HasFlag (TextStyle.DoubleUnderline))
+        {
+            return supportsDoubleUnderline ? 2 : 1;
+        }
+
+        return style.HasFlag (TextStyle.Underline) ? 1 : 0;
+    }
+
+    internal static bool SupportsDoubleUnderline (string? term, string? termProgram, string? wtSession)
+    {
+        // An outer terminal does not establish the capabilities of a multiplexer.
+        if (term is { } && (term.StartsWith ("screen", StringComparison.OrdinalIgnoreCase)
+                            || term.StartsWith ("tmux", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        return !string.IsNullOrEmpty (wtSession)
+               || string.Equals (term, "xterm-kitty", StringComparison.OrdinalIgnoreCase)
+               || string.Equals (termProgram, "kitty", StringComparison.OrdinalIgnoreCase)
+               || string.Equals (termProgram, "ghostty", StringComparison.OrdinalIgnoreCase);
     }
 
     #endregion Text Styles

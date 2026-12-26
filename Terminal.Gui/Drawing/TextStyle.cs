@@ -78,5 +78,11 @@ public enum TextStyle : byte
     ///     Strikethrough (crossed-out) text.
     /// </summary>
     /// <remarks>SGR code: 9 (Crossed-out / Strikethrough).</remarks>
-    Strikethrough = 0b_0100_0000
+    Strikethrough = 0b_0100_0000,
+
+    /// <summary>
+    ///     Double-underlined text. Takes precedence over <see cref="Underline"/> when both are set.
+    /// </summary>
+    /// <remarks>Uses SGR 4:2 on supported terminals and falls back to single underline otherwise.</remarks>
+    DoubleUnderline = 0b_1000_0000
 }

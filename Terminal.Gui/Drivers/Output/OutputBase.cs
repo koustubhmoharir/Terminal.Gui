@@ -29,6 +29,9 @@ public abstract class OutputBase
     {
         IsAttachedToTerminal = Driver.IsAttachedToTerminal (out _, out _);
         CaptureOutput = !IsAttachedToTerminal;
+        _supportsDoubleUnderline = EscSeqUtils.SupportsDoubleUnderline (Environment.GetEnvironmentVariable ("TERM"),
+                                                                         Environment.GetEnvironmentVariable ("TERM_PROGRAM"),
+                                                                         Environment.GetEnvironmentVariable ("WT_SESSION"));
         // Bind the virtual methods once: old subclasses can flush before a physical color change
         // or provide their entire sink through StringBuilder. Preserve both contracts without
         // converting every built-in frame back to text or using reflection on each cell.
@@ -38,6 +41,7 @@ public abstract class OutputBase
         _stringWriterType = stringWriter.Method.DeclaringType;
     }
 
+    private readonly bool _supportsDoubleUnderline;
     private readonly bool _usesLegacyAttributeWriter;
     private StringBuilder? _legacyAttributeText;
     private readonly Type? _stringWriterType;
@@ -894,7 +898,7 @@ public abstract class OutputBase
             EscSeqUtils.CSI_AppendBackgroundColorRGB (output, attr.Background.R, attr.Background.G, attr.Background.B);
         }
 
-        EscSeqUtils.CSI_AppendTextStyleChange (output, redrawTextStyle, attr.Style);
+        EscSeqUtils.CSI_AppendTextStyleChange (output, redrawTextStyle, attr.Style, _supportsDoubleUnderline);
     }
 
     // Keep the pre-#5650 protected StringBuilder hook for downstream subclasses. Only
@@ -966,7 +970,7 @@ public abstract class OutputBase
             output.AppendByte ((byte)'m');
         }
 
-        string styleChange = EscSeqUtils.CSI_BuildTextStyleChange (redrawTextStyle, attr.Style);
+        string styleChange = EscSeqUtils.CSI_BuildTextStyleChange (redrawTextStyle, attr.Style, _supportsDoubleUnderline);
 
         if (styleChange.Length > 0)
         {
