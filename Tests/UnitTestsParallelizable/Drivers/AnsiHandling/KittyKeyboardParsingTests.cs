@@ -11,6 +11,43 @@ public class KittyKeyboardParsingTests
 {
     private readonly KittyKeyboardPattern _pattern = new ();
 
+    #region Keys Outside the Text
+
+    [Theory]
+    [InlineData ("\u001b[57363u")]
+    [InlineData ("\u001b[57363;1:1u")]
+    public void KittyPattern_MenuKey_IsTheContextMenuKey (string input) => Assert.Equal (PopoverMenu.DefaultKey, _pattern.GetKey (input));
+
+    [Fact]
+    public void KittyPattern_ShiftMenuKey_AddsShift () => Assert.Equal (PopoverMenu.DefaultKey.WithShift, _pattern.GetKey ("\u001b[57363;2u"));
+
+    [Theory]
+    [InlineData ("\u001b[29~", false)]
+    [InlineData ("\u001b[29;2~", true)]
+    public void CsiPattern_MenuKey_IsTheContextMenuKey (string input, bool shift) =>
+        Assert.Equal (shift ? PopoverMenu.DefaultKey.WithShift : PopoverMenu.DefaultKey, new CsiKeyPattern ().GetKey (input));
+
+    [Theory]
+    [InlineData ("\u001b[57428u")] // Media play
+    [InlineData ("\u001b[57428;2u")]
+    [InlineData ("\u001b[57439;1:3u")] // Mute, released
+    public void KittyPattern_KeyWithoutAMapping_IsDropped (string input) => Assert.Null (_pattern.GetKey (input));
+
+    [Theory]
+    [InlineData ("\u001b[28~")]
+    [InlineData ("\u001b[99;5~")]
+    public void CsiPattern_UnknownCode_IsDropped (string input) => Assert.Null (new CsiKeyPattern ().GetKey (input));
+
+    [Fact]
+    public void KittyPattern_Keypad_IsTheKeyItShows ()
+    {
+        Assert.Equal (Key.Enter, _pattern.GetKey ("\u001b[57414u"));
+        Assert.Equal (Key.D7.WithCtrl, _pattern.GetKey ("\u001b[57406;5u"));
+        Assert.Equal (new Key ('+').WithAlt, _pattern.GetKey ("\u001b[57413;3u"));
+    }
+
+    #endregion
+
     #region Event Type Parsing
 
     [Fact]

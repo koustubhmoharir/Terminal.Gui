@@ -12,6 +12,8 @@ public class CsiKeyPattern : AnsiKeyboardParserPattern
 {
     private readonly Regex _pattern = new (@"^\u001b\[(\d+)(?:;(\d+(?::\d+)*))?~$");
 
+    private const int MENU_KEY_CODE = 29;
+
     private readonly Dictionary<int, Key> _keyCodeMap = new ()
     {
         { 1, Key.Home }, // Home (modern variant)
@@ -55,7 +57,10 @@ public class CsiKeyPattern : AnsiKeyboardParserPattern
             return null;
         }
 
-        if (!_keyCodeMap.TryGetValue (keyCode, out Key? key))
+        // The Menu key, which xterm and Windows Terminal send as 29, is the key of the context menu.
+        Key? key = keyCode == MENU_KEY_CODE ? PopoverMenu.DefaultKey : _keyCodeMap.GetValueOrDefault (keyCode);
+
+        if (key is null)
         {
             return null;
         }

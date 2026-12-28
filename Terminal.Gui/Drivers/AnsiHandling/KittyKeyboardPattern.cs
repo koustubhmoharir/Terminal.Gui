@@ -12,6 +12,8 @@ public class KittyKeyboardPattern : AnsiKeyboardParserPattern
 {
     private readonly Regex _pattern = new (@"^\u001b\[(\d+)(?::(\d*))?(?::(\d*))?(?:;([^;u]*))?(?:;([^u]+))?u$");
 
+    private const int MENU_KEY_CODE = 57363;
+
     private readonly Dictionary<int, Key> _functionalKeyMap = new ()
     {
         { 27, Key.Esc },
@@ -54,6 +56,25 @@ public class KittyKeyboardPattern : AnsiKeyboardParserPattern
         { 57385, Key.F22 },
         { 57386, Key.F23 },
         { 57387, Key.F24 },
+        // The keypad: digits, operators and Enter
+        { 57399, Key.D0 },
+        { 57400, Key.D1 },
+        { 57401, Key.D2 },
+        { 57402, Key.D3 },
+        { 57403, Key.D4 },
+        { 57404, Key.D5 },
+        { 57405, Key.D6 },
+        { 57406, Key.D7 },
+        { 57407, Key.D8 },
+        { 57408, Key.D9 },
+        { 57409, new Key ('.') },
+        { 57410, new Key ('/') },
+        { 57411, new Key ('*') },
+        { 57412, new Key ('-') },
+        { 57413, new Key ('+') },
+        { 57414, Key.Enter },
+        { 57415, new Key ('=') },
+        { 57416, new Key (',') },
         { 57417, Key.CursorLeft },
         { 57418, Key.CursorRight },
         { 57419, Key.CursorUp },
@@ -87,6 +108,13 @@ public class KittyKeyboardPattern : AnsiKeyboardParserPattern
         Key? key = MapKey (kittyCode);
 
         if (key is null)
+        {
+            return null;
+        }
+
+        // A functional key that has no Key here, such as a media key, has a code of the private use area. It is not text, unless the terminal says which
+        // text it types.
+        if (kittyCode is >= 0xE000 and <= 0xF8FF && key.KeyCode == (KeyCode)kittyCode && !match.Groups [5].Success)
         {
             return null;
         }
@@ -353,6 +381,12 @@ public class KittyKeyboardPattern : AnsiKeyboardParserPattern
 
     private Key? MapKey (int kittyCode)
     {
+        // The Menu key is the key of the context menu.
+        if (kittyCode == MENU_KEY_CODE)
+        {
+            return new Key (PopoverMenu.DefaultKey);
+        }
+
         if (_functionalKeyMap.TryGetValue (kittyCode, out Key? functionalKey))
         {
             // See https://github.com/tui-cs/Terminal.Gui/issues/5067

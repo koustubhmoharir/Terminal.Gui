@@ -42,8 +42,14 @@ public abstract class AnsiKeyboardParserPattern
     {
         Key? key = GetKeyImpl (input);
 
+        // A sequence of a known form with a code that no key has. The caller logs it and drops it.
+        if (key is null)
+        {
+            return null;
+        }
+
         // See https://github.com/tui-cs/Terminal.Gui/issues/5067
-        Debug.Assert (key is { Handled: false });
+        Debug.Assert (!key.Handled);
 
         // Create a copy just to be safe; the patterns are supposed to create new Key instances,
         // but we don't want to accidentally share references
